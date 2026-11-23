@@ -312,3 +312,23 @@ def test_pre_form_accepts_fifteen_family_members():
 
     assert len(parsed.familyMembers) == 15
     assert parsed.familyMembers[-1].name == "Member 15"
+
+
+def test_pre_form_accepts_payload_without_12th_standard():
+    payload = _valid_pre_form()
+    payload["class12School"] = ""
+    payload["class12Stream"] = ""
+    payload["class12Percentage"] = ""
+    payload["class12PassingYear"] = ""
+    payload["class12Mode"] = ""
+    parsed = PreFormApplicationData.model_validate(payload)
+    assert parsed.class12School == ""
+    assert parsed.class12Stream == ""
+
+
+def test_pre_form_rejects_partially_filled_12th_standard():
+    payload = _valid_pre_form()
+    payload["class12School"] = "Model HSS"
+    payload["class12Stream"] = ""  # Missing stream
+    with pytest.raises(ValueError, match="12th stream is required"):
+        PreFormApplicationData.model_validate(payload)

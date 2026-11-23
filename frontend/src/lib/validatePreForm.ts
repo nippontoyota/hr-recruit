@@ -104,6 +104,16 @@ function validateDeclarationDate(value: string): ValidationResult {
   return { ok: true };
 }
 
+function class12AnyFilled(data: CandidateFormData): boolean {
+  return anyFilled(
+    data.class12School,
+    data.class12Stream,
+    data.class12Percentage,
+    data.class12PassingYear,
+    data.class12Mode,
+  );
+}
+
 function gradAnyFilled(data: CandidateFormData): boolean {
   return anyFilled(data.gradCourse, data.gradStream, data.gradCollege, data.gradPercentage, data.gradPassingYear, data.gradMode);
 }
@@ -237,21 +247,31 @@ function validateSingleField(field: keyof CandidateFormData, data: CandidateForm
       res = validateSelect(data.class10Mode, STUDY_MODES, '10th mode of study');
       break;
 
-    // Education 12th
+    // Education 12th (Optional, but validated if filled)
     case 'class12School':
-      res = validateTextField(data.class12School, '12th school/college name', 2, 150);
+      if (class12AnyFilled(data)) {
+        res = validateTextField(data.class12School, '12th school/college name', 2, 150);
+      }
       break;
     case 'class12Stream':
-      res = validateTextField(data.class12Stream, '12th stream', 2, 100);
+      if (class12AnyFilled(data)) {
+        res = validateTextField(data.class12Stream, '12th stream', 2, 100);
+      }
       break;
     case 'class12Percentage':
-      res = validatePercentage(data.class12Percentage, '12th percentage');
+      if (class12AnyFilled(data)) {
+        res = validatePercentage(data.class12Percentage, '12th percentage');
+      }
       break;
     case 'class12PassingYear':
-      res = validatePassingYear(data.class12PassingYear, '12th passing year');
+      if (class12AnyFilled(data)) {
+        res = validatePassingYear(data.class12PassingYear, '12th passing year');
+      }
       break;
     case 'class12Mode':
-      res = validateSelect(data.class12Mode, STUDY_MODES, '12th mode of study');
+      if (class12AnyFilled(data)) {
+        res = validateSelect(data.class12Mode, STUDY_MODES, '12th mode of study');
+      }
       break;
 
     // Graduation (Optional, but validated if filled)

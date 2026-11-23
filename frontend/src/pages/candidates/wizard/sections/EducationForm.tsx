@@ -116,7 +116,7 @@ export const EducationForm = ({ data, update, errors = {}, onBlurField = () => {
       </div>
 
       <div className="space-y-4">
-        <h4 className="text-md font-medium text-text-primary border-b border-border pb-2">12th Standard</h4>
+        <h4 className="text-md font-medium text-text-primary border-b border-border pb-2">12th / +2 Standard (Optional)</h4>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <EduInput field="class12School" placeholder="School / College Name (e.g. Model HSS)" {...bind} />
           <EduInput field="class12Stream" placeholder="Stream (e.g. Science / Commerce / Humanities)" {...bind} />

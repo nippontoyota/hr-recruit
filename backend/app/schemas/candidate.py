@@ -171,11 +171,11 @@ class PreFormApplicationData(BaseModel):
     class10PassingYear: str
     class10Mode: str
 
-    class12School: str
-    class12Stream: str
-    class12Percentage: str
-    class12PassingYear: str
-    class12Mode: str
+    class12School: str = ""
+    class12Stream: str = ""
+    class12Percentage: str = ""
+    class12PassingYear: str = ""
+    class12Mode: str = ""
 
     gradCourse: str = ""
     gradStream: str = ""
@@ -433,11 +433,14 @@ class PreFormApplicationData(BaseModel):
         v.validate_passing_year(self.class10PassingYear, "10th passing year")
         v.validate_select(self.class10Mode, v.STUDY_MODES, "10th mode of study")
 
-        v.validate_text_field(self.class12School, "12th school name", 2, 150)
-        v.validate_text_field(self.class12Stream, "12th stream", 2, 100)
-        v.validate_percentage(self.class12Percentage, "12th percentage")
-        v.validate_passing_year(self.class12PassingYear, "12th passing year")
-        v.validate_select(self.class12Mode, v.STUDY_MODES, "12th mode of study")
+        if self._any_filled(
+            self.class12School, self.class12Stream, self.class12Percentage, self.class12PassingYear, self.class12Mode
+        ):
+            v.validate_text_field(self.class12School, "12th school name", 2, 150)
+            v.validate_text_field(self.class12Stream, "12th stream", 2, 100)
+            v.validate_percentage(self.class12Percentage, "12th percentage")
+            v.validate_passing_year(self.class12PassingYear, "12th passing year")
+            v.validate_select(self.class12Mode, v.STUDY_MODES, "12th mode of study")
 
         if self._any_filled(
             self.gradCourse, self.gradCollege, self.gradPercentage, self.gradPassingYear, self.gradMode
