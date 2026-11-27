@@ -21,7 +21,7 @@ export function CandidateTableFilter({ label, values, options, textValue = '', d
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" onClick={(event) => event.stopPropagation()} className={cn('ml-1 inline-flex rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground', active && 'text-primary')} aria-label={`Filter ${label}`}>
+        <button type="button" onClick={(event) => event.stopPropagation()} className={cn('ml-1 inline-flex rounded p-1 text-slate-600 hover:bg-slate-300/60 hover:text-slate-900', active && 'text-primary')} aria-label={`Filter ${label}`}>
           {active ? <SlidersHorizontal className="h-3.5 w-3.5" /> : <Filter className="h-3.5 w-3.5" />}
         </button>
       </PopoverTrigger>

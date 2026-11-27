@@ -11,10 +11,11 @@ interface ModalProps {
   title?: string;
   description?: string;
   size?: 'sm' | 'md' | 'lg' | 'full';
+  hideCloseButton?: boolean;
   children: React.ReactNode;
 }
 
-export const Modal = ({ isOpen, onClose, title, description, size = 'full', children }: ModalProps) => {
+export const Modal = ({ isOpen, onClose, title, description, size = 'full', hideCloseButton = false, children }: ModalProps) => {
   const reduceMotion = useReducedMotion();
 
   return (
@@ -79,7 +80,8 @@ export const Modal = ({ isOpen, onClose, title, description, size = 'full', chil
                       {description || 'Dialog content'}
                     </DialogPrimitive.Description>
                   </div>
-                <DialogPrimitive.Close asChild>
+                {!hideCloseButton && (
+                  <DialogPrimitive.Close asChild>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -90,6 +92,7 @@ export const Modal = ({ isOpen, onClose, title, description, size = 'full', chil
                       <span className="sr-only">Close</span>
                     </Button>
                   </DialogPrimitive.Close>
+                )}
                 </div>
 
                 {/* Body */}

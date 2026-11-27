@@ -1,4 +1,5 @@
-import { CheckCircle2, PauseCircle, UserRound, Building2, CircleDollarSign, AlertTriangle, ListTodo, LayoutGrid } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { Candidate } from '../../types';
 
@@ -11,75 +12,90 @@ interface WorkQueueSummaryProps {
   selectedQueue: CandidateQueue | '';
   onQueueChange: (queue: CandidateQueue | '') => void;
   isLoading?: boolean;
+  actions?: ReactNode;
 }
-
-const icons = {
-  NEEDS_ACTION: ListTodo,
-  WAITING_FOR_CANDIDATE: UserRound,
-  WAITING_FOR_HO: Building2,
-  READY_FOR_OFFER: CircleDollarSign,
-  ON_HOLD: PauseCircle,
-  STALLED: AlertTriangle,
-} satisfies Record<CandidateQueue, typeof ListTodo>;
 
 const tones = {
   OVERVIEW: {
-    idle: 'border-red-400 bg-red-100 hover:bg-red-200',
-    selected: 'border-red-600 bg-red-200 ring-2 ring-red-600/35',
-    label: 'text-red-900',
-    count: 'text-red-950',
-    icon: 'text-red-700',
-    skeleton: 'bg-red-300/60',
+    idle: 'border-slate-200/80 bg-white hover:border-transparent hover:bg-red-50/80',
+    selected: 'border-transparent bg-red-100/75',
+    dot: 'bg-red-500',
+    label: 'text-slate-600 group-hover:text-red-900',
+    selectedLabel: 'text-red-900 font-semibold',
+    count: 'text-slate-900',
+    check: 'text-red-600',
+    skeleton: 'bg-slate-200',
   },
   NEEDS_ACTION: {
-    idle: 'border-orange-400 bg-orange-100 hover:bg-orange-200',
-    selected: 'border-orange-600 bg-orange-200 ring-2 ring-orange-600/35',
-    label: 'text-orange-900',
-    count: 'text-orange-950',
-    icon: 'text-orange-700',
-    skeleton: 'bg-orange-300/60',
+    idle: 'border-slate-200/80 bg-white hover:border-transparent hover:bg-orange-50/80',
+    selected: 'border-transparent bg-orange-100/75',
+    dot: 'bg-orange-500',
+    label: 'text-slate-600 group-hover:text-orange-900',
+    selectedLabel: 'text-orange-900 font-semibold',
+    count: 'text-slate-900',
+    check: 'text-orange-600',
+    skeleton: 'bg-slate-200',
   },
   WAITING_FOR_CANDIDATE: {
-    idle: 'border-sky-400 bg-sky-100 hover:bg-sky-200',
-    selected: 'border-sky-600 bg-sky-200 ring-2 ring-sky-600/35',
-    label: 'text-sky-900',
-    count: 'text-sky-950',
-    icon: 'text-sky-700',
-    skeleton: 'bg-sky-300/60',
+    idle: 'border-slate-200/80 bg-white hover:border-transparent hover:bg-sky-50/80',
+    selected: 'border-transparent bg-sky-100/75',
+    dot: 'bg-sky-500',
+    label: 'text-slate-600 group-hover:text-sky-900',
+    selectedLabel: 'text-sky-900 font-semibold',
+    count: 'text-slate-900',
+    check: 'text-sky-600',
+    skeleton: 'bg-slate-200',
   },
   WAITING_FOR_HO: {
-    idle: 'border-violet-400 bg-violet-100 hover:bg-violet-200',
-    selected: 'border-violet-600 bg-violet-200 ring-2 ring-violet-600/35',
-    label: 'text-violet-900',
-    count: 'text-violet-950',
-    icon: 'text-violet-700',
-    skeleton: 'bg-violet-300/60',
+    idle: 'border-slate-200/80 bg-white hover:border-transparent hover:bg-violet-50/80',
+    selected: 'border-transparent bg-violet-100/75',
+    dot: 'bg-violet-500',
+    label: 'text-slate-600 group-hover:text-violet-900',
+    selectedLabel: 'text-violet-900 font-semibold',
+    count: 'text-slate-900',
+    check: 'text-violet-600',
+    skeleton: 'bg-slate-200',
   },
   READY_FOR_OFFER: {
-    idle: 'border-emerald-400 bg-emerald-100 hover:bg-emerald-200',
-    selected: 'border-emerald-600 bg-emerald-200 ring-2 ring-emerald-600/35',
-    label: 'text-emerald-900',
-    count: 'text-emerald-950',
-    icon: 'text-emerald-700',
-    skeleton: 'bg-emerald-300/60',
+    idle: 'border-slate-200/80 bg-white hover:border-transparent hover:bg-emerald-50/80',
+    selected: 'border-transparent bg-emerald-100/75',
+    dot: 'bg-emerald-500',
+    label: 'text-slate-600 group-hover:text-emerald-900',
+    selectedLabel: 'text-emerald-900 font-semibold',
+    count: 'text-slate-900',
+    check: 'text-emerald-600',
+    skeleton: 'bg-slate-200',
   },
   ON_HOLD: {
-    idle: 'border-amber-400 bg-amber-100 hover:bg-amber-200',
-    selected: 'border-amber-600 bg-amber-200 ring-2 ring-amber-600/35',
-    label: 'text-amber-900',
-    count: 'text-amber-950',
-    icon: 'text-amber-700',
-    skeleton: 'bg-amber-300/60',
+    idle: 'border-slate-200/80 bg-white hover:border-transparent hover:bg-amber-50/80',
+    selected: 'border-transparent bg-amber-100/75',
+    dot: 'bg-amber-500',
+    label: 'text-slate-600 group-hover:text-amber-900',
+    selectedLabel: 'text-amber-900 font-semibold',
+    count: 'text-slate-900',
+    check: 'text-amber-600',
+    skeleton: 'bg-slate-200',
   },
   STALLED: {
-    idle: 'border-rose-400 bg-rose-100 hover:bg-rose-200',
-    selected: 'border-rose-600 bg-rose-200 ring-2 ring-rose-600/35',
-    label: 'text-rose-900',
-    count: 'text-rose-950',
-    icon: 'text-rose-700',
-    skeleton: 'bg-rose-300/60',
+    idle: 'border-slate-200/80 bg-white hover:border-transparent hover:bg-rose-50/80',
+    selected: 'border-transparent bg-rose-100/75',
+    dot: 'bg-rose-500',
+    label: 'text-slate-600 group-hover:text-rose-900',
+    selectedLabel: 'text-rose-900 font-semibold',
+    count: 'text-slate-900',
+    check: 'text-rose-600',
+    skeleton: 'bg-slate-200',
   },
 } as const;
+
+const SHORT_LABELS: Record<CandidateQueue, string> = {
+  NEEDS_ACTION: 'Needs action',
+  WAITING_FOR_CANDIDATE: 'Awaiting candidate',
+  WAITING_FOR_HO: 'At Head Office',
+  READY_FOR_OFFER: 'Ready for offer',
+  ON_HOLD: 'On hold',
+  STALLED: 'Stalled',
+};
 
 function CountSkeleton({ skeletonClass }: { skeletonClass: string }) {
   return (
@@ -94,6 +110,7 @@ export function WorkQueueSummary({
   selectedQueue,
   onQueueChange,
   isLoading = false,
+  actions,
 }: WorkQueueSummaryProps) {
   const overviewSelected = selectedQueue === '';
   const overviewTone = tones.OVERVIEW;
@@ -103,42 +120,43 @@ export function WorkQueueSummary({
 
   return (
     <section aria-labelledby="work-queue-heading" className="space-y-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-        <div>
-          <h2 id="work-queue-heading" className="text-sm font-semibold text-text-primary">Work queues</h2>
+      <h2 id="work-queue-heading" className="sr-only">Work queues</h2>
+      {actions && (
+        <div className="flex flex-wrap items-center justify-end gap-2 px-1">
+          {actions}
         </div>
-      </div>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7" role="group" aria-label="Candidate work queues">
         <button
           type="button"
           aria-pressed={overviewSelected}
           onClick={() => onQueueChange('')}
           className={cn(
-            'flex min-h-16 flex-col justify-between rounded-xl border p-3 text-left transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
+            'group flex min-h-15 flex-col justify-between rounded-xl border px-3 py-2.5 text-left transition-all duration-150 focus:outline-none focus-visible:outline-none cursor-pointer',
             overviewSelected ? overviewTone.selected : overviewTone.idle
           )}
         >
-          <span className={cn('flex items-center gap-1.5 text-xs font-semibold leading-tight', overviewTone.label)}>
-            <LayoutGrid className={cn('h-3.5 w-3.5 shrink-0', overviewTone.icon)} aria-hidden="true" />
-            Candidate Overview
+          <span className={cn('flex items-center gap-1.5 text-xs font-medium leading-tight truncate transition-colors', overviewSelected ? overviewTone.selectedLabel : overviewTone.label)}>
+            <span className={cn('h-2 w-2 rounded-full shrink-0', overviewTone.dot)} aria-hidden="true" />
+            All candidates
           </span>
-          <span className={cn('flex items-center gap-1 text-xl font-bold tabular-nums', overviewTone.count)}>
+          <span className={cn('mt-1 flex items-center justify-between gap-1 text-xl font-semibold tracking-tight tabular-nums', overviewTone.count)}>
             {showSkeleton ? (
               <CountSkeleton skeletonClass={overviewTone.skeleton} />
             ) : (
               overviewCount
             )}
-            {overviewSelected && !showSkeleton && <CheckCircle2 className={cn('h-3.5 w-3.5', overviewTone.icon)} aria-hidden="true" />}
+            {overviewSelected && !showSkeleton && <CheckCircle2 className={cn('h-3.5 w-3.5 shrink-0', overviewTone.check)} aria-hidden="true" />}
           </span>
         </button>
         {QUEUE_DEFINITIONS.map(({ key, label }) => {
-          const Icon = icons[key];
           const tone = tones[key];
           const hasKey = counts[key] !== undefined;
           const count = hasKey
             ? counts[key]
             : candidates.filter((candidate) => matchesQueue(candidate, key)).length;
           const selected = selectedQueue === key;
+          const displayLabel = SHORT_LABELS[key] ?? label;
           return (
             <button
               key={key}
@@ -147,21 +165,21 @@ export function WorkQueueSummary({
               aria-label={`${label}: ${showSkeleton ? 'loading' : count} candidates`}
               onClick={() => onQueueChange(key)}
               className={cn(
-                'flex min-h-16 flex-col justify-between rounded-xl border p-3 text-left transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
+                'group flex min-h-15 flex-col justify-between rounded-xl border px-3 py-2.5 text-left transition-all duration-150 focus:outline-none focus-visible:outline-none cursor-pointer',
                 selected ? tone.selected : tone.idle
               )}
             >
-              <span className={cn('flex items-center gap-1.5 text-xs font-semibold leading-tight', tone.label)}>
-                <Icon className={cn('h-3.5 w-3.5 shrink-0', tone.icon)} aria-hidden="true" />
-                {label}
+              <span className={cn('flex items-center gap-1.5 text-xs font-medium leading-tight truncate transition-colors', selected ? tone.selectedLabel : tone.label)}>
+                <span className={cn('h-2 w-2 rounded-full shrink-0', tone.dot)} aria-hidden="true" />
+                <span className="truncate">{displayLabel}</span>
               </span>
-              <span className={cn('flex items-center gap-1 text-xl font-bold tabular-nums', tone.count)}>
+              <span className={cn('mt-1 flex items-center justify-between gap-1 text-xl font-semibold tracking-tight tabular-nums', tone.count)}>
                 {showSkeleton ? (
                   <CountSkeleton skeletonClass={tone.skeleton} />
                 ) : (
                   count
                 )}
-                {selected && !showSkeleton && <CheckCircle2 className={cn('h-3.5 w-3.5', tone.icon)} aria-hidden="true" />}
+                {selected && !showSkeleton && <CheckCircle2 className={cn('h-3.5 w-3.5 shrink-0', tone.check)} aria-hidden="true" />}
               </span>
             </button>
           );

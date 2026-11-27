@@ -86,7 +86,7 @@ export function getBranchSelectOptions(branches: string[]): { value: string; lab
 export function brandThemeStyle(value?: string | null): CSSProperties {
   const brand = getBrandConfig(value);
   return {
-    '--background': brand.content,
+    '--background': '#FFFFFF',
     '--content': brand.content,
     '--surface': '#FFFFFF',
     '--foreground': brand.ink,

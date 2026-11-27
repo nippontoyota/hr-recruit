@@ -5,7 +5,7 @@ import { Button, Modal, LoadingSpinner, EmptyState, Badge } from '../../componen
 import { Plus, RefreshCw, Trash, CheckSquare, Square, Minus, Play, Users, Download, ArrowDown, ArrowUp } from 'lucide-react';
 import { useAuth } from '../../auth';
 import { deleteCandidate, bulkDeleteCandidates, unholdCandidate, downloadCandidatesExcel } from '../../api/candidates';
-import { getStageBadgeVariant, stageLabel, formatSource, isCandidateQueue, type CandidateQueue } from '../../lib/stages';
+import { getStageBadgeVariant, stageLabel, isCandidateQueue, type CandidateQueue } from '../../lib/stages';
 import type { Candidate } from '../../types';
 import { PIPELINE_STAGES, HO_PIPELINE_STAGES, HO_POST_SEND_STAGES } from '../../types';
 import { AddCandidateForm } from '../../components/candidates/AddCandidateForm';
@@ -19,14 +19,13 @@ import { formatDateDmy } from '../../lib/dateTime';
 import { getCandidateWorkState } from '../../lib/candidateWork';
 import { useCandidatesList } from '../../hooks/api/useCandidates';
 import { toast } from 'sonner';
-import { CandidateTableFilter } from '../../components/candidates/CandidateTableFilter';
 import { cycleSort, type CandidateSortField } from '../../lib/candidateListQuery';
 import { getBrandConfig, formatBranchName } from '../../lib/branding';
 import { prefetchRoute } from '../../lib/routePrefetch';
 
 function CandidatesTableSkeleton() {
   return (
-    <div className="page-card overflow-hidden" aria-hidden="true">
+    <div className="page-card rounded-none overflow-hidden" aria-hidden="true">
       <div className="divide-y divide-border">
         {Array.from({ length: 8 }).map((_, index) => (
           <div key={index} className="flex items-center gap-4 px-4 py-3.5">
@@ -44,7 +43,7 @@ function CandidatesTableSkeleton() {
 
 function HeaderSort({ label, field, query, onSort }: { label: string; field: CandidateSortField; query: { sortBy: string; sortDirection: 'asc' | 'desc' }; onSort: () => void }) {
   const active = query.sortBy === field;
-  return <button type="button" onClick={(event) => { event.stopPropagation(); onSort(); }} className="inline-flex items-center gap-1 font-semibold hover:text-primary" aria-label={`Sort by ${label}`} aria-sort={active ? (query.sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
+  return <button type="button" onClick={(event) => { event.stopPropagation(); onSort(); }} className="inline-flex items-center gap-1 font-bold hover:text-primary cursor-pointer" aria-label={`Sort by ${label}`} aria-sort={active ? (query.sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
     {label}{active && (query.sortDirection === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
   </button>;
 }
@@ -55,8 +54,10 @@ export default function CandidatesList() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedQueue: CandidateQueue | '' = isCandidateQueue(searchParams.get('queue')) ? searchParams.get('queue') as CandidateQueue : '';
   const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const canRegister = user?.role === 'LOCAL_HR';
   const canExport = user?.role === 'HO_HR' || user?.role === 'ADMIN';
+  const canUploadSalary = user?.role === 'HO_HR' || user?.role === 'ADMIN';
   const canDelete = ['ADMIN', 'HO_HR', 'LOCAL_HR'].includes(user?.role as string);
   const isLocalHrLocked = (c: Candidate) =>
     user?.role === 'LOCAL_HR' && (HO_POST_SEND_STAGES.includes(c.current_stage) || !!c.handed_over_to_ho);
@@ -98,11 +99,6 @@ export default function CandidatesList() {
   // Add form
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-
-  const setAdvanced = (update: Partial<typeof advancedQuery>) => {
-    setAdvancedQuery((previous) => ({ ...previous, ...update }));
-    setPage(1);
-  };
 
   const handleSort = (field: CandidateSortField) => {
     const nextQuery = cycleSort(advancedQuery, field);
@@ -268,35 +264,10 @@ export default function CandidatesList() {
 
   return (
     <>
-      <PageHeader
-        title="Candidates"
-        action={
-          <>
-            {canExport && (
-              <Button variant="secondary" onClick={() => void handleExcelExport()} disabled={isExporting}>
-                <Download className="w-4 h-4 mr-2 text-emerald-600" />
-                {isExporting ? 'Preparing…' : 'Download Excel'}
-              </Button>
-            )}
-            {canRegister && (
-              <Button onClick={() => setIsAddOpen(true)}>
-                <Plus className="w-4 h-4 mr-2" />
-                Add candidate
-              </Button>
-            )}
-          </>
-        }
-      />
+      {isAdmin && <PageHeader title="Candidates" />}
 
       <div className="space-y-4">
           <RecentOpeningsCard />
-
-          {['HO_HR', 'ADMIN'].includes(user?.role || '') && (
-            <SalarySheetUpload
-              variant="banner"
-              onDone={() => void fetchCandidatesList()}
-            />
-          )}
 
           <WorkQueueSummary
             counts={queueCounts}
@@ -305,6 +276,23 @@ export default function CandidatesList() {
             selectedQueue={selectedQueue}
             onQueueChange={setQueue}
             isLoading={loading || queuesLoading}
+            actions={
+              canUploadSalary || canExport ? (
+                <>
+                  {canUploadSalary && (
+                    <SalarySheetUpload
+                      onDone={() => void fetchCandidatesList()}
+                    />
+                  )}
+                  {canExport && (
+                    <Button variant="secondary" size="sm" onClick={() => void handleExcelExport()} disabled={isExporting}>
+                      <Download className="w-4 h-4 mr-1.5 text-emerald-600" />
+                      {isExporting ? 'Preparing…' : 'Download Candidate List'}
+                    </Button>
+                  )}
+                </>
+              ) : undefined
+            }
           />
           <CandidateFilters
             searchQuery={searchQuery}
@@ -314,8 +302,17 @@ export default function CandidatesList() {
             stages={PIPELINE_STAGES.filter((stage) => user?.role === 'HO_HR' || user?.role === 'ADMIN'
               ? HO_PIPELINE_STAGES.includes(stage) || stage === 'REJECTED'
               : true)}
-            hasActiveFilters={filtersActive}
-            onClear={() => { setSearchQuery(''); setStageFilter(''); setAdvancedQuery((previous) => ({ ...previous, stages: [], offerStatuses: [], branches: [], sources: [], position: '', queue: '', nextActions: [], createdDate: '', sentDate: '' })); setQueue(''); setPage(1); }}
+            action={
+              canRegister ? (
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen(true)}
+                  className="inline-flex h-11 w-full sm:w-auto shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
+                >
+                  Add candidate
+                </button>
+              ) : undefined
+            }
           />
           <p className="px-1 text-xs text-muted-foreground" aria-live="polite">{resultSummary}</p>
           <div className="sr-only" aria-live="polite">{loading ? 'Loading candidates.' : `${filteredCandidates.length} candidates available.`}</div>
@@ -358,17 +355,17 @@ export default function CandidatesList() {
               />
             </div>
           ) : (
-          <div className="page-card overflow-hidden" aria-busy={refreshing}>
-            <div className="overflow-x-auto">
-              <table className="data-table w-full min-w-245 text-left border-collapse whitespace-nowrap">
-                <thead>
+          <div className="page-card rounded-none border-slate-300 bg-white overflow-hidden" aria-busy={refreshing}>
+            <div className="overflow-x-auto bg-white">
+              <table className="data-table w-full bg-white text-left border-collapse whitespace-nowrap [&_th]:px-2.5 [&_th]:py-2 [&_td]:px-2.5 [&_td]:py-1.5">
+                <thead className="bg-slate-200/80 border-b border-slate-300 [&_th]:normal-case [&_th]:tracking-normal [&_th]:text-slate-900 [&_th]:font-bold [&_th]:text-[13px] [&_th]:border-slate-300">
                   <tr>
                     {/* Select-all checkbox */}
-                    <th className="w-10 px-3">
+                    <th className="w-10">
                       <button
                         type="button"
                         onClick={toggleSelectAll}
-                        className="flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                        className="flex items-center justify-center rounded p-1 text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
                         aria-label={allSelected ? 'Deselect all visible candidates' : 'Select all visible candidates'}
                         title={allSelected ? 'Deselect all' : 'Select all visible'}
                       >
@@ -381,28 +378,29 @@ export default function CandidatesList() {
                         )}
                       </button>
                     </th>
-                    <th><HeaderSort label="Candidate" field="full_name" query={advancedQuery} onSort={() => handleSort('full_name')} /><CandidateTableFilter label="Candidate" values={[]} textValue={advancedQuery.search} onChange={() => undefined} onTextChange={(value) => { setSearchQuery(value); setPage(1); }} /></th>
-                    <th><HeaderSort label="Position" field="position_applied_for" query={advancedQuery} onSort={() => handleSort('position_applied_for')} /><CandidateTableFilter label="Position" values={[]} onChange={() => undefined} textValue={advancedQuery.position} onTextChange={(value) => setAdvanced({ position: value })} /></th>
-                    <th><HeaderSort label="Stage" field="current_stage" query={advancedQuery} onSort={() => handleSort('current_stage')} /><CandidateTableFilter label="Stage" values={advancedQuery.stages} onChange={(values) => { setStageFilter(''); setAdvanced({ stages: values as typeof advancedQuery.stages }); }} options={PIPELINE_STAGES.map((value) => ({ value, label: stageLabel(value) }))} /></th>
-                    <th><HeaderSort label="Offer response" field="offer_status" query={advancedQuery} onSort={() => handleSort('offer_status')} /><CandidateTableFilter label="Offer response" values={advancedQuery.offerStatuses} onChange={(values) => setAdvanced({ offerStatuses: values })} options={[{ value: 'SENT', label: 'Pending' }, { value: 'ACCEPTED', label: 'Accepted' }, { value: 'DECLINED', label: 'Rejected' }]} /></th>
-                    <th><HeaderSort label="Branch" field="branch_location" query={advancedQuery} onSort={() => handleSort('branch_location')} /><CandidateTableFilter label="Branch" values={advancedQuery.branches} onChange={(values) => setAdvanced({ branches: values })} options={['River', 'Trivandrum', 'Kollam', 'Pathanamthitta', 'Kayamkulam', 'Kottayam', 'Muvattupuzha', 'Kalamassery', 'Cochin', 'Thrissur'].map((value) => ({ value, label: formatBranchName(value) }))} /></th>
-                    <th><HeaderSort label="Next action" field="next_action" query={advancedQuery} onSort={() => handleSort('next_action')} /><CandidateTableFilter label="Next action" values={advancedQuery.nextActions} onChange={(values) => setAdvanced({ nextActions: values })} options={['Call letter to be sent', 'Call letter issued, waiting for candidate response', 'Review application & schedule interview', 'Review hold', 'Offer sent. Awaiting candidate response', 'Offer accepted. Complete onboarding', 'Offer declined. No further action', 'Continue to offer letter', 'Prepare offer', 'Send to Head Office', 'Complete Head Office interview', 'Complete interviews', 'Complete technical test', 'Complete background verification', 'Advance candidate'].map((value) => ({ value, label: value }))} /></th>
-                    <th><HeaderSort label="Source" field="source" query={advancedQuery} onSort={() => handleSort('source')} /><CandidateTableFilter label="Source" values={advancedQuery.sources} onChange={(values) => setAdvanced({ sources: values })} options={['WALK_IN', 'INDEED', 'NAUKRI', 'REFERRAL', 'CAMPUS', 'REJOINING', 'LINKEDIN', 'OTHER'].map((value) => ({ value, label: formatSource(value) }))} /></th>
-                    <th><HeaderSort label="Date added" field="created_at" query={advancedQuery} onSort={() => handleSort('created_at')} /><CandidateTableFilter label="Date added" values={[]} onChange={() => undefined} dateValue={advancedQuery.createdDate} onDateChange={(value) => setAdvanced({ createdDate: value })} /><CandidateTableFilter label="Application form sent" values={[]} onChange={() => undefined} dateValue={advancedQuery.sentDate} onDateChange={(value) => setAdvanced({ sentDate: value })} /></th>
-                    <th className="text-right">Actions</th>
+                    <th className="w-12 text-center">Sl. No.</th>
+                    <th><HeaderSort label="Candidate" field="full_name" query={advancedQuery} onSort={() => handleSort('full_name')} /></th>
+                    <th><HeaderSort label="Position" field="position_applied_for" query={advancedQuery} onSort={() => handleSort('position_applied_for')} /></th>
+                    <th><HeaderSort label="Stage" field="current_stage" query={advancedQuery} onSort={() => handleSort('current_stage')} /></th>
+                    <th><HeaderSort label="Offer response" field="offer_status" query={advancedQuery} onSort={() => handleSort('offer_status')} /></th>
+                    <th><HeaderSort label="Branch" field="branch_location" query={advancedQuery} onSort={() => handleSort('branch_location')} /></th>
+                    <th><HeaderSort label="Next action" field="next_action" query={advancedQuery} onSort={() => handleSort('next_action')} /></th>
+                    <th><HeaderSort label="Date added" field="created_at" query={advancedQuery} onSort={() => handleSort('created_at')} /></th>
+                    <th className="w-24 text-center">Actions</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="bg-white">
                   {noMatches ? (
                     <tr>
                       <td colSpan={10} className="py-10 text-center text-sm text-muted-foreground">
                         No candidates match the selected search, stage, or queue. Try clearing a filter.
                       </td>
                     </tr>
-                  ) : filteredCandidates.map((candidate) => {
+                  ) : filteredCandidates.map((candidate, index) => {
                     const isSelected = selectedIds.has(candidate.id);
                     const isOnHold = candidate.current_stage === 'ON_HOLD';
                     const workState = getCandidateWorkState(candidate);
+                    const serialNumber = (page - 1) * limit + index + 1;
                     return (
                       <tr
                         key={candidate.id}
@@ -430,18 +428,18 @@ export default function CandidatesList() {
                         tabIndex={0}
                         aria-label={`Open ${candidate.full_name} candidate profile`}
                         className={cn(
-                          'group cursor-pointer border-b border-border transition-colors hover:bg-muted/50 focus:outline-none focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
-                          isSelected ? 'bg-primary/5' : isOnHold ? 'bg-warning/5 hover:bg-warning/10' : ''
+                          'group cursor-pointer border-b border-border transition-colors hover:bg-emerald-50/60 focus:outline-none focus-visible:bg-emerald-50/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                          isSelected ? 'bg-primary/5 hover:bg-emerald-50/60' : isOnHold ? 'bg-amber-50/35 hover:bg-emerald-50/60' : 'bg-white'
                         )}
                       >
                         {/* Row checkbox */}
-                        <td className="w-10 px-3">
+                        <td className="w-10">
                           <button
                             type="button"
                             aria-label={`${isSelected ? 'Deselect' : 'Select'} ${candidate.full_name}`}
                             aria-pressed={isSelected}
                             onClick={(event) => toggleSelect(candidate.id, event)}
-                            className="flex items-center justify-center rounded p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            className="flex items-center justify-center rounded p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
                           >
                             {isSelected ? (
                               <CheckSquare className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -451,7 +449,11 @@ export default function CandidatesList() {
                           </button>
                         </td>
 
-                        <td className="px-4 py-2">
+                        <td className="w-12 text-center text-[13px] font-semibold text-slate-500 tabular-nums">
+                          {serialNumber}
+                        </td>
+
+                        <td>
                           <div className="flex flex-col">
                             <a
                               href={`/candidates/${candidate.id}`}
@@ -463,7 +465,7 @@ export default function CandidatesList() {
                                 event.preventDefault();
                                 navigate(`/candidates/${candidate.id}`);
                               }}
-                              className="font-semibold text-text-primary underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-primary/30"
+                              className="text-sm font-semibold text-text-primary underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-primary/30"
                             >
                               {candidate.full_name}
                             </a>
@@ -478,11 +480,14 @@ export default function CandidatesList() {
                             </details>
                           </div>
                         </td>
-                        <td className="px-4 py-2 text-text-secondary font-medium">
+                        <td
+                          className="max-w-44 truncate text-[13.5px] text-text-secondary font-medium"
+                          title={candidate.position_applied_for || candidate.experience || undefined}
+                        >
                           {candidate.position_applied_for || candidate.experience || '-'}
                         </td>
-                        <td className="px-4 py-2">
-                          <div className="flex flex-col items-start gap-1">
+                        <td>
+                          <div className="flex flex-col items-start gap-0.5">
                             <Badge variant={getStageBadgeVariant(candidate.current_stage)}>
                               {stageLabel(candidate.current_stage)}
                             </Badge>
@@ -493,7 +498,7 @@ export default function CandidatesList() {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-2">
+                        <td>
                           {candidate.offer_status === 'ACCEPTED' ? (
                             <Badge variant="success">Accepted</Badge>
                           ) : candidate.offer_status === 'DECLINED' ? (
@@ -504,34 +509,41 @@ export default function CandidatesList() {
                             <span className="text-xs text-muted-foreground">-</span>
                           )}
                         </td>
-                        <td className="px-4 py-2 text-text-secondary font-medium">
+                        <td className="text-[13.5px] text-text-secondary font-medium">
                           {formatBranchName(candidate.branch_location) || '-'}
                         </td>
-                        <td className="hidden max-w-64 px-4 py-2 md:table-cell">
-                          <div className="flex max-w-64 flex-col gap-1 whitespace-normal">
-                            <span className="text-sm font-semibold text-text-primary">{workState.next_action}</span>
-                            <span className="text-xs text-muted-foreground">{workState.days_in_stage} day{workState.days_in_stage === 1 ? '' : 's'} in stage</span>
-                            {workState.blockers.length > 0 && <span className="text-xs text-amber-700 dark:text-amber-300">Blocked: {workState.blockers.join(', ')}</span>}
+                        <td className="hidden max-w-48 md:table-cell">
+                          <div className="flex max-w-48 flex-col gap-0.5">
+                            <span
+                              className="truncate text-[13px] font-semibold text-text-primary"
+                              title={workState.next_action}
+                            >
+                              {workState.next_action}
+                            </span>
+                            <span
+                              className="truncate text-xs text-muted-foreground"
+                              title={workState.blockers.length > 0 ? `Blocked: ${workState.blockers.join(', ')}` : undefined}
+                            >
+                              {workState.days_in_stage}d in stage
+                              {workState.blockers.length > 0 ? ` · Blocked: ${workState.blockers.join(', ')}` : ''}
+                            </span>
                           </div>
                         </td>
-                        <td className="px-4 py-2 text-text-secondary">
-                          <span className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium">
-                            {formatSource(candidate.source)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2 text-xs text-muted-foreground font-medium">
+                        <td className="text-[13px] text-muted-foreground font-medium">
                           {formatDateDmy(candidate.created_at)}
                         </td>
-                        <td className="px-4 py-2 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <ResumeButton
-                              candidateId={candidate.id}
-                              candidateName={candidate.full_name}
-                              hasResume={candidate.has_resume}
-                              variant="icon"
-                              allowReplace={!isLocalHrLocked(candidate)}
-                              onClick={(e) => e.stopPropagation()}
-                            />
+                        <td className="w-24 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <span className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center">
+                              <ResumeButton
+                                candidateId={candidate.id}
+                                candidateName={candidate.full_name}
+                                hasResume={candidate.has_resume}
+                                variant="icon"
+                                allowReplace={!isLocalHrLocked(candidate)}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </span>
                             {isOnHold && !isLocalHrLocked(candidate) && (
                               <button
                                 type="button"
@@ -547,15 +559,19 @@ export default function CandidatesList() {
                                 )}
                               </button>
                             )}
-                            {canDelete && !isLocalHrLocked(candidate) && (
-                              <button
-                                type="button"
-                                className="p-1.5 text-text-secondary hover:text-danger hover:bg-danger/10 transition-colors rounded-sm focus:outline-none"
-                                onClick={(e) => { e.stopPropagation(); setCandidateToDelete(candidate); }}
-                                title="Delete Candidate"
-                              >
-                                <Trash className="w-4 h-4" strokeWidth={2} />
-                              </button>
+                            {canDelete && (
+                              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center">
+                                {!isLocalHrLocked(candidate) && (
+                                  <button
+                                    type="button"
+                                    className="p-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 transition-colors rounded-sm focus:outline-none cursor-pointer"
+                                    onClick={(e) => { e.stopPropagation(); setCandidateToDelete(candidate); }}
+                                    title="Delete Candidate"
+                                  >
+                                    <Trash className="w-4 h-4" strokeWidth={2} />
+                                  </button>
+                                )}
+                              </span>
                             )}
                           </div>
                         </td>
@@ -565,11 +581,25 @@ export default function CandidatesList() {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-muted/10 text-xs font-medium text-muted-foreground">
+            <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-white text-xs font-medium text-muted-foreground">
               <span>Showing {candidates.length === 0 ? 0 : (page - 1) * limit + 1} to {Math.min(page * limit, totalCount)} of {totalCount} candidates</span>
-              <div className="flex gap-2">
-                <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
-                <Button size="sm" variant="secondary" disabled={page * limit >= totalCount} onClick={() => setPage(p => p + 1)}>Next</Button>
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  disabled={page === 1}
+                  onClick={() => setPage(p => p - 1)}
+                  className="text-xs font-semibold text-slate-600 transition-colors hover:text-emerald-600 disabled:text-slate-300 disabled:hover:text-slate-300 disabled:cursor-not-allowed cursor-pointer focus:outline-none"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={page * limit >= totalCount}
+                  onClick={() => setPage(p => p + 1)}
+                  className="text-xs font-semibold text-slate-600 transition-colors hover:text-emerald-600 disabled:text-slate-300 disabled:hover:text-slate-300 disabled:cursor-not-allowed cursor-pointer focus:outline-none"
+                >
+                  Next
+                </button>
               </div>
             </div>
           </div>

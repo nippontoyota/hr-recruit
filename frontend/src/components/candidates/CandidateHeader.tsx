@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Clipboard, Phone, Mail, MapPin, Maximize2, Camera, User as UserIcon, Pencil } from 'lucide-react';
+import { Clipboard, Phone, Mail, MapPin, Maximize2, Camera, User as UserIcon, Pencil, Download } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Candidate } from '../../types';
 import { stageLabel } from '../../lib/stages';
 import { getCandidateWorkState } from '../../lib/candidateWork';
-import { uploadCandidatePhoto, updateCandidateIdentity } from '../../api/candidates';
+import { uploadCandidatePhoto, downloadCandidatePhoto, updateCandidateIdentity } from '../../api/candidates';
 import { extractError, cn } from '../../lib/utils';
 import { toast } from 'sonner';
 import { Button, Modal, Input } from '../ui';
@@ -24,6 +24,7 @@ export function CandidateHeader({
   actions,
 }: CandidateHeaderProps) {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [downloadingPhoto, setDownloadingPhoto] = useState(false);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editName, setEditName] = useState(candidate.full_name);
@@ -85,6 +86,32 @@ export function CandidateHeader({
       toast.error(extractError(err, 'Failed to upload photo'));
     } finally {
       setUploadingPhoto(false);
+    }
+  };
+
+  const handleDownloadPhoto = async () => {
+    if (!candidate.profile?.photo_url || downloadingPhoto) return;
+    setDownloadingPhoto(true);
+    try {
+      const blob = await downloadCandidatePhoto(candidate.id);
+      const mime = (blob.type || '').toLowerCase();
+      const ext = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+      const base =
+        candidate.full_name.trim().replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._-]+|[._-]+$/g, '') ||
+        candidate.candidate_id ||
+        'candidate';
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${base}${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to download photo'));
+    } finally {
+      setDownloadingPhoto(false);
     }
   };
 
@@ -225,11 +252,24 @@ export function CandidateHeader({
           {/* Main Image Preview Area */}
           <div className="relative flex items-center justify-center min-h-[320px] max-h-[62vh] p-6 bg-slate-950/5 dark:bg-slate-950/40 border-b border-border/70 overflow-hidden">
             {candidate.profile?.photo_url ? (
-              <img
-                src={candidate.profile.photo_url}
-                alt={candidate.full_name}
-                className="max-h-[52vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl ring-1 ring-slate-900/10 bg-white"
-              />
+              <button
+                type="button"
+                onClick={() => void handleDownloadPhoto()}
+                disabled={downloadingPhoto}
+                title="Click image to download photo"
+                aria-label={`Download photo of ${candidate.full_name}`}
+                className="group relative inline-flex items-center justify-center rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer disabled:cursor-wait"
+              >
+                <img
+                  src={candidate.profile.photo_url}
+                  alt={candidate.full_name}
+                  className="max-h-[52vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl ring-1 ring-slate-900/10 bg-white transition-transform duration-150 group-hover:scale-[1.01]"
+                />
+                <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-slate-900/80 px-3 py-1 text-xs font-semibold text-white opacity-0 shadow-md backdrop-blur-xs transition-opacity group-hover:opacity-100">
+                  <Download className="h-3.5 w-3.5" />
+                  {downloadingPhoto ? 'Downloading…' : 'Click to download'}
+                </span>
+              </button>
             ) : (
               <div className="flex flex-col items-center justify-center p-8 text-center">
                 <div className="w-24 h-24 rounded-2xl bg-muted/80 border-2 border-dashed border-border flex items-center justify-center text-muted-foreground mb-3">
@@ -252,11 +292,24 @@ export function CandidateHeader({
             <div className="flex items-center justify-end gap-2.5">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 onClick={() => setShowPhotoModal(false)}
               >
                 Close
               </Button>
+
+              {candidate.profile?.photo_url && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={downloadingPhoto}
+                  isLoading={downloadingPhoto}
+                  onClick={() => void handleDownloadPhoto()}
+                >
+                  {!downloadingPhoto && <Download className="w-4 h-4 mr-1.5" />}
+                  {downloadingPhoto ? 'Downloading…' : 'Download'}
+                </Button>
+              )}
 
               {!isReadOnly && (
                 <>

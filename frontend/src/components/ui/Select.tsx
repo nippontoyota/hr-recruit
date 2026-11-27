@@ -19,13 +19,15 @@ function optionLabelText(label: React.ReactNode): string {
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   error?: boolean;
   searchable?: boolean;
+  avoidCollisions?: boolean;
+  menuClassName?: string;
   onAddNew?: (query: string) => void;
   addNewLabel?: string;
   footer?: React.ReactNode;
 }
 
 export const Select = forwardRef<HTMLButtonElement, SelectProps>(
-  ({ className, error, children, value, onChange, disabled, searchable, onAddNew, addNewLabel, footer, ...props }, ref) => {
+  ({ className, error, children, value, onChange, disabled, searchable, avoidCollisions = true, menuClassName, onAddNew, addNewLabel, footer, ...props }, ref) => {
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
     const searchRef = useRef<HTMLInputElement>(null);
@@ -151,6 +153,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
             align="start"
             side="bottom"
             sideOffset={4}
+            avoidCollisions={avoidCollisions}
             collisionPadding={8}
             onOpenAutoFocus={(e) => {
               if (showSearch) {
@@ -161,7 +164,8 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
             className={cn(
               'flex max-h-72 flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 shadow-md',
               'w-[var(--radix-popover-trigger-width)]',
-              showSearch && 'min-w-[16rem]'
+              showSearch && 'min-w-[16rem]',
+              menuClassName
             )}
           >
             {showSearch && (
@@ -185,7 +189,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
                 </div>
               </div>
             )}
-            <div id={`${props.id || 'select'}-listbox`} role="listbox" aria-label={props['aria-label']} className="custom-scrollbar min-h-0 flex-1 overflow-auto overscroll-contain">
+            <div id={`${props.id || 'select'}-listbox`} role="listbox" aria-label={props['aria-label']} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
               {filtered.length === 0 ? (
                 <div className="px-3 py-4 text-center text-xs text-muted-foreground">No matches found</div>
               ) : (

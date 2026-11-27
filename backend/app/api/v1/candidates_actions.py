@@ -1,9 +1,13 @@
 from uuid import UUID
+import base64
 from datetime import datetime, timezone
 from html import escape
 import logging
 from io import BytesIO
+from pathlib import Path
+import re
 from typing import Literal
+import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -79,6 +83,88 @@ async def upload_photo(
 ):
     row = get_candidate_for_user(db, id, user, write=True)
     return await _save_photo_for_candidate(db, row, file)
+
+
+_PHOTO_EXT_BY_TYPE = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+_PHOTO_TYPE_BY_EXT = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
+def _safe_photo_filename(candidate: Candidate, media_type: str | None, raw_path: str) -> str:
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", (candidate.full_name or "").strip()).strip("._-")
+    if not base:
+        base = re.sub(r"[^A-Za-z0-9._-]+", "_", (candidate.candidate_id or "").strip()).strip("._-") or "candidate"
+    mime = (media_type or "").split(";")[0].strip().lower()
+    ext = _PHOTO_EXT_BY_TYPE.get(mime)
+    if not ext:
+        suffix = Path(raw_path.split("?", 1)[0]).suffix.lower()
+        ext = suffix if suffix in _PHOTO_TYPE_BY_EXT else ".jpg"
+    return f"{base}{ext}"
+
+
+@router.get("/{id}/photo/file")
+def get_photo_file(
+    id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+):
+    """Stream candidate photo bytes as an attachment named after the candidate."""
+    row = get_candidate_for_user(db, id, user)
+    raw_photo = row.profile.photo_url if row.profile else None
+    if not raw_photo:
+        raise HTTPException(status_code=404, detail="Photo not found.")
+
+    data: bytes
+    remote_type: str | None = None
+    storage_path = raw_photo
+
+    if "supabase.co/storage/v1/object/" in raw_photo:
+        marker = f"{settings.supabase_storage_bucket}/"
+        if marker not in raw_photo:
+            raise HTTPException(status_code=404, detail="Photo not found.")
+        storage_path = raw_photo.split(marker, 1)[1].split("?")[0]
+        data, remote_type = storage.download_object(storage_path)
+    elif raw_photo.startswith("data:"):
+        try:
+            header, encoded = raw_photo.split(",", 1)
+            data = base64.b64decode(encoded) if ";base64" in header else encoded.encode("utf-8")
+            remote_type = header[5:].split(";", 1)[0].strip().lower() or "image/jpeg"
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid stored photo data.") from exc
+    elif raw_photo.startswith(("http://", "https://")):
+        try:
+            resp = httpx.get(raw_photo, timeout=8.0, follow_redirects=True)
+            if resp.status_code >= 400:
+                raise HTTPException(status_code=502, detail="Failed to fetch candidate photo.")
+            data = resp.content
+            remote_type = resp.headers.get("content-type")
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail="Failed to fetch candidate photo.") from exc
+    else:
+        data, remote_type = storage.download_object(storage_path)
+
+    suffix = Path(storage_path.split("?", 1)[0]).suffix.lower()
+    media_type = (remote_type or "").split(";")[0].strip().lower() or _PHOTO_TYPE_BY_EXT.get(suffix, "image/jpeg")
+    if media_type == "application/octet-stream":
+        media_type = _PHOTO_TYPE_BY_EXT.get(suffix, "image/jpeg")
+    filename = _safe_photo_filename(row, media_type, storage_path)
+    return StreamingResponse(
+        BytesIO(data),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "private, max-age=300",
+        },
+    )
 
 
 @router.get("/{id}/resume", response_model=DocumentOut)

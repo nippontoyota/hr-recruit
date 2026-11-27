@@ -170,23 +170,25 @@ export function SalarySheetUpload({
           </button>
         </div>
       ) : (
-        <button
+        <Button
           type="button"
+          variant="primary"
+          size="sm"
           disabled={busy}
           onClick={() => inputRef.current?.click()}
           className={cn(
-            'inline-flex items-center justify-center gap-2 rounded-lg font-bold text-white bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.98] shadow-sm shadow-emerald-700/25 hover:shadow-md hover:shadow-emerald-700/35 transition-all duration-200 cursor-pointer border-0 disabled:opacity-50 disabled:cursor-not-allowed',
-            compact ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-xs tracking-wide uppercase',
+            'bg-emerald-700 hover:bg-emerald-800 text-white border-0 shadow-xs cursor-pointer',
+            compact && 'min-h-0 h-8 px-3 text-xs',
             className
           )}
         >
           {busy ? (
-            <LoadingSpinner size="sm" className="text-white" />
+            <LoadingSpinner size="sm" className="mr-1.5 text-white" />
           ) : (
-            <FileSpreadsheet className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4 text-emerald-100'} />
+            <FileSpreadsheet className={cn('mr-1.5 text-white shrink-0', compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />
           )}
-          <span>{busy ? 'Reading...' : 'Upload salary sheet'}</span>
-        </button>
+          <span>{busy ? 'Reading…' : 'Upload Salary Sheet'}</span>
+        </Button>
       )}
 
       <Modal

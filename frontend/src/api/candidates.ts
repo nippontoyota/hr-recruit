@@ -545,6 +545,13 @@ export const uploadCandidatePhoto = async (candidateId: string, file: File): Pro
   return response.data;
 };
 
+export const downloadCandidatePhoto = async (candidateId: string): Promise<Blob> => {
+  const response = await request('GET', `/candidates/${candidateId}/photo/file`, undefined, {
+    responseType: 'blob',
+  });
+  return response.data as Blob;
+};
+
 export const uploadCandidateResume = async (candidateId: string, file: File): Promise<ResumeDocument> => {
   const formData = new FormData();
   formData.append('file', file);

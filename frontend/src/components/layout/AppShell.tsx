@@ -69,7 +69,7 @@ export const AppShell = () => {
                 brand.key === 'RIVER' ? (
                   <BrandMark brand={user?.brand} compact subtitle="HR workspace" />
                 ) : (
-                  <span className="text-base font-accent font-extrabold text-text-primary tracking-tight hidden md:block">Nippon Recruitment CRM</span>
+                  <span className="text-lg sm:text-xl md:text-2xl font-accent font-black text-text-primary tracking-tight">Nippon Recruitment CRM</span>
                 )
               )}
             </div>

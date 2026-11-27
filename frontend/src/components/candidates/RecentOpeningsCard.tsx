@@ -1,15 +1,10 @@
 import { useEffect, useState, useMemo } from 'react';
 import {
-  Briefcase,
   MapPin,
-  Building2,
   Plus,
   Pencil,
   Trash2,
   Sparkles,
-  Users,
-  Search,
-  X,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
@@ -35,96 +30,57 @@ const EMPTY_FORM: JobOpeningInput = {
   headcount: 1,
 };
 
-interface DeptTheme {
-  border: string;
-  hoverBorder: string;
-  bgGradient: string;
-  accentBar: string;
-  tag: string;
-  slotBadge: string;
-  iconColor: string;
+const INITIAL_VISIBLE_COUNT = 8;
+
+interface OpeningTone {
+  card: string;
+  slot: string;
+  pin: string;
 }
 
-function getDeptTheme(department: string): DeptTheme {
+function getOpeningTone(department: string): OpeningTone {
   const d = (department || '').toLowerCase();
   if (d.includes('sales')) {
     return {
-      border: 'border-indigo-200/90',
-      hoverBorder: 'hover:border-indigo-500 hover:shadow-indigo-500/10',
-      bgGradient: 'bg-gradient-to-br from-indigo-50/60 via-white to-white',
-      accentBar: 'bg-indigo-600',
-      tag: 'bg-indigo-100/70 text-indigo-800 border-indigo-200/80',
-      slotBadge: 'bg-indigo-600 text-white shadow-xs',
-      iconColor: 'text-indigo-600',
+      card: 'border-indigo-200/80 bg-indigo-50/65 hover:border-indigo-300 hover:bg-indigo-50',
+      slot: 'bg-indigo-600/12 text-indigo-700',
+      pin: 'text-indigo-500',
     };
   }
   if (d.includes('service')) {
     return {
-      border: 'border-emerald-200/90',
-      hoverBorder: 'hover:border-emerald-500 hover:shadow-emerald-500/10',
-      bgGradient: 'bg-gradient-to-br from-emerald-50/60 via-white to-white',
-      accentBar: 'bg-emerald-600',
-      tag: 'bg-emerald-100/70 text-emerald-800 border-emerald-200/80',
-      slotBadge: 'bg-emerald-600 text-white shadow-xs',
-      iconColor: 'text-emerald-600',
+      card: 'border-emerald-200/80 bg-emerald-50/65 hover:border-emerald-300 hover:bg-emerald-50',
+      slot: 'bg-emerald-600/12 text-emerald-700',
+      pin: 'text-emerald-500',
     };
   }
   if (d.includes('cr') || d.includes('call centre') || d.includes('customer')) {
     return {
-      border: 'border-amber-200/90',
-      hoverBorder: 'hover:border-amber-500 hover:shadow-amber-500/10',
-      bgGradient: 'bg-gradient-to-br from-amber-50/60 via-white to-white',
-      accentBar: 'bg-amber-500',
-      tag: 'bg-amber-100/70 text-amber-900 border-amber-200/80',
-      slotBadge: 'bg-amber-600 text-white shadow-xs',
-      iconColor: 'text-amber-600',
+      card: 'border-amber-200/80 bg-amber-50/70 hover:border-amber-300 hover:bg-amber-50',
+      slot: 'bg-amber-600/12 text-amber-800',
+      pin: 'text-amber-600',
     };
   }
   if (d.includes('hr') || d.includes('admin') || d.includes('training')) {
     return {
-      border: 'border-purple-200/90',
-      hoverBorder: 'hover:border-purple-500 hover:shadow-purple-500/10',
-      bgGradient: 'bg-gradient-to-br from-purple-50/60 via-white to-white',
-      accentBar: 'bg-purple-600',
-      tag: 'bg-purple-100/70 text-purple-800 border-purple-200/80',
-      slotBadge: 'bg-purple-600 text-white shadow-xs',
-      iconColor: 'text-purple-600',
+      card: 'border-violet-200/80 bg-violet-50/65 hover:border-violet-300 hover:bg-violet-50',
+      slot: 'bg-violet-600/12 text-violet-700',
+      pin: 'text-violet-500',
     };
   }
   if (d.includes('account') || d.includes('finance') || d.includes('purchase')) {
     return {
-      border: 'border-sky-200/90',
-      hoverBorder: 'hover:border-sky-500 hover:shadow-sky-500/10',
-      bgGradient: 'bg-gradient-to-br from-sky-50/60 via-white to-white',
-      accentBar: 'bg-sky-600',
-      tag: 'bg-sky-100/70 text-sky-800 border-sky-200/80',
-      slotBadge: 'bg-sky-600 text-white shadow-xs',
-      iconColor: 'text-sky-600',
-    };
-  }
-  if (d.includes('insurance') || d.includes('system') || d.includes('project') || d.includes('security')) {
-    return {
-      border: 'border-teal-200/90',
-      hoverBorder: 'hover:border-teal-500 hover:shadow-teal-500/10',
-      bgGradient: 'bg-gradient-to-br from-teal-50/60 via-white to-white',
-      accentBar: 'bg-teal-600',
-      tag: 'bg-teal-100/70 text-teal-800 border-teal-200/80',
-      slotBadge: 'bg-teal-600 text-white shadow-xs',
-      iconColor: 'text-teal-600',
+      card: 'border-sky-200/80 bg-sky-50/65 hover:border-sky-300 hover:bg-sky-50',
+      slot: 'bg-sky-600/12 text-sky-700',
+      pin: 'text-sky-500',
     };
   }
   return {
-    border: 'border-slate-200',
-    hoverBorder: 'hover:border-blue-500 hover:shadow-blue-500/10',
-    bgGradient: 'bg-gradient-to-br from-slate-50/60 via-white to-white',
-    accentBar: 'bg-blue-600',
-    tag: 'bg-slate-100 text-slate-800 border-slate-200',
-    slotBadge: 'bg-blue-600 text-white shadow-xs',
-    iconColor: 'text-blue-600',
+    card: 'border-rose-200/80 bg-rose-50/60 hover:border-rose-300 hover:bg-rose-50',
+    slot: 'bg-rose-600/12 text-rose-700',
+    pin: 'text-rose-500',
   };
 }
-
-const INITIAL_VISIBLE_COUNT = 8;
 
 export function RecentOpeningsCard() {
   const { user } = useAuth();
@@ -133,8 +89,6 @@ export function RecentOpeningsCard() {
 
   const [openings, setOpenings] = useState<JobOpening[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedDept, setSelectedDept] = useState<string>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -165,40 +119,13 @@ export function RecentOpeningsCard() {
     };
   }, [canView]);
 
-  // Department counts
-  const deptCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    openings.forEach((row) => {
-      counts[row.department] = (counts[row.department] || 0) + 1;
-    });
-    return counts;
-  }, [openings]);
-
-  const uniqueDepts = useMemo(() => {
-    return Object.keys(deptCounts).sort();
-  }, [deptCounts]);
-
-  // Filtered openings
-  const filteredOpenings = useMemo(() => {
-    return openings.filter((row) => {
-      const matchDept = selectedDept === 'ALL' || row.department === selectedDept;
-      const q = searchQuery.trim().toLowerCase();
-      const matchQuery =
-        !q ||
-        row.position.toLowerCase().includes(q) ||
-        row.department.toLowerCase().includes(q) ||
-        row.location.toLowerCase().includes(q);
-      return matchDept && matchQuery;
-    });
-  }, [openings, selectedDept, searchQuery]);
-
-  // Sliced for compact display unless expanded or searching
+  // Sliced for compact display unless expanded
   const displayedOpenings = useMemo(() => {
-    if (isExpanded || searchQuery || filteredOpenings.length <= INITIAL_VISIBLE_COUNT) {
-      return filteredOpenings;
+    if (isExpanded || openings.length <= INITIAL_VISIBLE_COUNT) {
+      return openings;
     }
-    return filteredOpenings.slice(0, INITIAL_VISIBLE_COUNT);
-  }, [filteredOpenings, isExpanded, searchQuery]);
+    return openings.slice(0, INITIAL_VISIBLE_COUNT);
+  }, [openings, isExpanded]);
 
   if (!canView) return null;
   if (!canManage && !loading && openings.length === 0) return null;
@@ -294,222 +221,109 @@ export function RecentOpeningsCard() {
     }
   }
 
-  const totalPositions = openings.reduce((acc, row) => acc + (row.headcount || 1), 0);
-  const uniqueBranches = new Set(openings.map((row) => row.location)).size;
-
   return (
-    <section
-      aria-labelledby="active-openings-heading"
-      className="rounded-2xl border border-slate-200/90 bg-gradient-to-b from-slate-50/80 via-white to-white p-3.5 shadow-xs"
-    >
-      {/* Header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-200/70">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-2xs">
-            <Briefcase className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 id="active-openings-heading" className="text-sm font-black tracking-tight text-slate-900">
-                Active Job Openings
-              </h2>
-              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100/80 text-emerald-800 border border-emerald-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                {totalPositions} Positions · {openings.length} Roles
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-medium hidden sm:block">
-              {uniqueBranches} branch locations actively recruiting
-            </p>
-          </div>
-        </div>
-
-        {/* Action controls */}
-        <div className="flex items-center gap-2">
-          {/* Quick Search Input */}
-          <div className="relative w-40 sm:w-56">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search roles / branch..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-8 w-full pl-8 pr-6 text-xs rounded-lg border border-slate-200 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          {canManage && (
-            <Button
-              type="button"
-              size="sm"
-              onClick={openCreate}
-              className="h-8 px-3 text-xs font-bold gap-1 bg-blue-600 hover:bg-blue-700 text-white shadow-xs rounded-lg transition-all"
-            >
-              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-              Post Opening
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Filter Tabs (Department Chips) */}
-      {uniqueDepts.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1.5 py-2 text-xs">
+    <section aria-labelledby="active-openings-heading" className="space-y-2.5">
+      <h2 id="active-openings-heading" className="sr-only">Openings</h2>
+      {canManage && (
+        <div className="flex items-center justify-end">
           <button
             type="button"
-            onClick={() => setSelectedDept('ALL')}
-            className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              selectedDept === 'ALL'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200 border border-slate-200'
-            }`}
+            onClick={openCreate}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-2xs transition-all hover:bg-slate-800 active:scale-[0.98] cursor-pointer"
           >
-            All Roles ({openings.length})
+            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+            Post Opening
           </button>
-          {uniqueDepts.map((dept) => {
-            const count = deptCounts[dept];
-            const isSelected = selectedDept === dept;
-            const theme = getDeptTheme(dept);
-            return (
-              <button
-                key={dept}
-                type="button"
-                onClick={() => setSelectedDept(dept)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                  isSelected
-                    ? `${theme.slotBadge} ring-2 ring-blue-500/20`
-                    : `${theme.tag} hover:opacity-100 opacity-80`
-                }`}
-              >
-                {dept} ({count})
-              </button>
-            );
-          })}
         </div>
       )}
 
-      {/* Responsive Wrapping Grid (NO side scrolling!) */}
+      {/* Responsive Wrapping Grid */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 py-1">
-          {[1, 2, 3, 4].map((i) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+          {[1, 2, 3, 4, 5].map((i) => (
             <div
               key={i}
-              className="h-20 rounded-xl border border-slate-200 bg-white p-3 animate-pulse"
+              className="h-16 rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 animate-pulse"
             />
           ))}
         </div>
-      ) : filteredOpenings.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-white/70 py-5 px-4 text-center">
-          <Sparkles className="h-5 w-5 text-slate-400 mx-auto mb-1.5" />
-          <p className="text-xs font-semibold text-slate-600">
-            {searchQuery || selectedDept !== 'ALL'
-              ? 'No job openings match current filters'
-              : 'No active job openings posted'}
-          </p>
-          {(searchQuery || selectedDept !== 'ALL') && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDept('ALL');
-                setSearchQuery('');
-              }}
-              className="text-xs font-bold text-blue-600 hover:underline mt-1 cursor-pointer"
-            >
-              Reset filters
-            </button>
-          )}
+      ) : openings.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/40 py-5 px-4 text-center">
+          <Sparkles className="h-4 w-4 text-slate-400 mx-auto mb-1" />
+          <p className="text-xs font-medium text-slate-600">No active openings</p>
         </div>
       ) : (
-        <div className="space-y-2.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 pt-1">
+        <div className="space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
             {displayedOpenings.map((row) => {
-              const theme = getDeptTheme(row.department);
+              const tone = getOpeningTone(row.department);
               return (
                 <div
                   key={row.id}
-                  className={`group relative flex flex-col justify-between rounded-xl border ${theme.border} ${theme.bgGradient} ${theme.hoverBorder} p-2.5 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 overflow-hidden`}
+                  className={`group flex flex-col justify-between rounded-xl border px-3 py-2.5 transition-all duration-150 ${tone.card}`}
                 >
-                  {/* Top Accent Stripe */}
-                  <div className={`absolute top-0 left-0 right-0 h-1 ${theme.accentBar}`} />
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-bold text-[13px] text-slate-900 leading-snug truncate" title={row.position}>
+                      {row.position}
+                    </h3>
+                    <span className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${tone.slot}`}>
+                      {row.headcount} {row.headcount === 1 ? 'slot' : 'slots'}
+                    </span>
+                  </div>
 
-                  <div>
-                    <div className="flex items-start justify-between gap-1.5">
-                      <h3 className="font-extrabold text-[12.5px] text-slate-900 leading-snug truncate" title={row.position}>
-                        {row.position}
-                      </h3>
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-bold ${theme.slotBadge}`}
-                      >
-                        <Users className="h-2.5 w-2.5" />
-                        {row.headcount} {row.headcount === 1 ? 'Slot' : 'Slots'}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap gap-1 items-center">
-                      <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${theme.tag}`}
-                      >
-                        <Building2 className="h-2.5 w-2.5 shrink-0 opacity-70" />
-                        {row.department}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/90 text-slate-700 border border-slate-200 shadow-2xs">
-                        <MapPin className={`h-2.5 w-2.5 shrink-0 ${theme.iconColor}`} />
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-slate-600">
+                      <span className="truncate font-semibold text-slate-700">{row.department}</span>
+                      <span aria-hidden="true" className="text-slate-400">·</span>
+                      <span className="inline-flex items-center gap-0.5 truncate">
+                        <MapPin className={`h-3 w-3 shrink-0 ${tone.pin}`} />
                         {formatBranchName(row.location)}
                       </span>
                     </div>
-                  </div>
 
-                  {canManage && (
-                    <div className="mt-2 pt-1.5 border-t border-slate-200/70 flex items-center justify-end gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
-                      <button
-                        type="button"
-                        className="p-1 text-slate-500 hover:text-blue-700 hover:bg-blue-100/70 rounded transition-colors cursor-pointer"
-                        title={`Edit ${row.position}`}
-                        onClick={() => openEdit(row)}
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        className="p-1 text-slate-500 hover:text-red-700 hover:bg-red-100/70 rounded transition-colors cursor-pointer"
-                        title={`Delete ${row.position}`}
-                        onClick={() => setToDelete(row)}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  )}
+                    {canManage && (
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          className="p-1 text-slate-500 hover:text-slate-900 hover:bg-white/80 rounded transition-colors cursor-pointer"
+                          title={`Edit ${row.position}`}
+                          onClick={() => openEdit(row)}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          className="p-1 text-slate-500 hover:text-red-600 hover:bg-white/80 rounded transition-colors cursor-pointer"
+                          title={`Delete ${row.position}`}
+                          onClick={() => setToDelete(row)}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
           </div>
 
           {/* Show more / Show less toggle when > 8 items */}
-          {filteredOpenings.length > INITIAL_VISIBLE_COUNT && !searchQuery && (
+          {openings.length > INITIAL_VISIBLE_COUNT && (
             <div className="text-center pt-1">
               <button
                 type="button"
                 onClick={() => setIsExpanded(!isExpanded)}
-                className="inline-flex items-center gap-1 px-3 py-1 text-xs font-bold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50/60 border border-slate-200 rounded-full shadow-2xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-full transition-colors cursor-pointer"
               >
                 {isExpanded ? (
                   <>
                     <ChevronUp className="h-3.5 w-3.5" />
-                    Show fewer openings
+                    Show fewer
                   </>
                 ) : (
                   <>
                     <ChevronDown className="h-3.5 w-3.5" />
-                    Show all {filteredOpenings.length} openings (+{filteredOpenings.length - INITIAL_VISIBLE_COUNT} more)
+                    Show all {openings.length} (+{openings.length - INITIAL_VISIBLE_COUNT})
                   </>
                 )}
               </button>

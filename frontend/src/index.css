@@ -44,7 +44,7 @@
 }
 
 :root {
-  --background: #fafafa;
+  --background: #ffffff;
   --foreground: #18181b;
   --surface: #ffffff;
   --content: #f4f4f5;
@@ -65,7 +65,7 @@
 }
 
 .dark {
-  --background: #fafafa;
+  --background: #ffffff;
   --foreground: #18181b;
   --surface: #ffffff;
   --content: #f4f4f5;
