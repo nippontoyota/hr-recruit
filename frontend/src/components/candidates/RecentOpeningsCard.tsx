@@ -222,94 +222,99 @@ export function RecentOpeningsCard() {
   }
 
   return (
-    <section aria-labelledby="active-openings-heading" className="space-y-2.5">
+    <section aria-labelledby="active-openings-heading" className="space-y-2">
       <h2 id="active-openings-heading" className="sr-only">Openings</h2>
-      {canManage && (
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-2xs transition-all hover:bg-slate-800 active:scale-[0.98] cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-            Post Opening
-          </button>
-        </div>
-      )}
 
-      {/* Responsive Wrapping Grid */}
+      {/* Content-sized openings strip */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
-          {[1, 2, 3, 4, 5].map((i) => (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-16 rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 animate-pulse"
+              className="h-8 w-44 rounded-lg border border-slate-200/80 bg-slate-50/60 animate-pulse"
             />
           ))}
         </div>
       ) : openings.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/40 py-5 px-4 text-center">
-          <Sparkles className="h-4 w-4 text-slate-400 mx-auto mb-1" />
-          <p className="text-xs font-medium text-slate-600">No active openings</p>
+        <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-3 py-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-slate-400" />
+            No active openings
+          </span>
+          {canManage && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-slate-800 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+              Post Opening
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             {displayedOpenings.map((row) => {
               const tone = getOpeningTone(row.department);
               return (
                 <div
                   key={row.id}
-                  className={`group flex flex-col justify-between rounded-xl border px-3 py-2.5 transition-all duration-150 ${tone.card}`}
+                  title={`${row.position} · ${row.department} · ${formatBranchName(row.location)}`}
+                  className="group inline-flex items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 shadow-2xs transition-colors hover:border-slate-300"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-bold text-[13px] text-slate-900 leading-snug truncate" title={row.position}>
-                      {row.position}
-                    </h3>
-                    <span className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${tone.slot}`}>
-                      {row.headcount} {row.headcount === 1 ? 'slot' : 'slots'}
-                    </span>
-                  </div>
+                  <span className="font-semibold text-[13px] text-slate-900 leading-none">
+                    {row.position}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-500 leading-none">
+                    <span>{row.department}</span>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <MapPin className={`h-3 w-3 shrink-0 ${tone.pin}`} />
+                    <span>{formatBranchName(row.location)}</span>
+                  </span>
+                  <span className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${tone.slot}`}>
+                    {row.headcount} {row.headcount === 1 ? 'slot' : 'slots'}
+                  </span>
 
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-slate-600">
-                      <span className="truncate font-semibold text-slate-700">{row.department}</span>
-                      <span aria-hidden="true" className="text-slate-400">·</span>
-                      <span className="inline-flex items-center gap-0.5 truncate">
-                        <MapPin className={`h-3 w-3 shrink-0 ${tone.pin}`} />
-                        {formatBranchName(row.location)}
-                      </span>
+                  {canManage && (
+                    <div className="flex shrink-0 items-center gap-0.5 border-l border-slate-200/80 pl-1.5 opacity-55 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        className="p-0.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                        title={`Edit ${row.position}`}
+                        onClick={() => openEdit(row)}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        className="p-0.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
+                        title={`Delete ${row.position}`}
+                        onClick={() => setToDelete(row)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
                     </div>
-
-                    {canManage && (
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
-                        <button
-                          type="button"
-                          className="p-1 text-slate-500 hover:text-slate-900 hover:bg-white/80 rounded transition-colors cursor-pointer"
-                          title={`Edit ${row.position}`}
-                          onClick={() => openEdit(row)}
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          className="p-1 text-slate-500 hover:text-red-600 hover:bg-white/80 rounded transition-colors cursor-pointer"
-                          title={`Delete ${row.position}`}
-                          onClick={() => setToDelete(row)}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               );
             })}
+
+            {canManage && (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-slate-800 active:scale-[0.98] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                Post Opening
+              </button>
+            )}
           </div>
 
           {/* Show more / Show less toggle when > 8 items */}
           {openings.length > INITIAL_VISIBLE_COUNT && (
-            <div className="text-center pt-1">
+            <div className="text-center">
               <button
                 type="button"
                 onClick={() => setIsExpanded(!isExpanded)}

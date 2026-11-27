@@ -80,78 +80,58 @@ export function WorkQueue({ candidate, evaluations, className }: WorkQueueProps)
   const total = items.length;
 
   return (
-    <div className={cn('rounded-xl border border-border bg-surface p-4', className)}>
-      <div className="mb-3 grid gap-2 rounded-lg border border-border bg-muted/40 p-3 sm:grid-cols-3">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">Next action</p>
-          <p className="mt-0.5 text-sm font-semibold text-text-primary">{workState.next_action}</p>
+    <div className={cn('rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3 space-y-2', className)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold text-slate-900">{workState.next_action}</span>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <span className="text-slate-500">{workState.days_in_stage}d in stage</span>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <span className="text-slate-500">{workState.responsible_team}</span>
         </div>
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">Days in stage</p>
-          <p className="mt-0.5 text-sm font-semibold text-text-primary">{workState.days_in_stage} day{workState.days_in_stage === 1 ? '' : 's'}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">Responsible team</p>
-          <p className="mt-0.5 text-sm font-semibold text-text-primary">{workState.responsible_team}</p>
-        </div>
-      </div>
-      {workState.blockers.length > 0 && (
-        <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          <span className="font-semibold">Blockers:</span> {workState.blockers.join(', ')}
-        </p>
-      )}
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-primary/70" />
-          <span className="text-xs font-medium text-muted-foreground">Work queue</span>
-        </div>
-        <span className="text-xs font-bold text-muted-foreground">
-          {doneCount}/{total}
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 tabular-nums">
+          <Clock className="h-3.5 w-3.5 text-slate-400" />
+          {doneCount}/{total} done
         </span>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {workState.blockers.length > 0 && (
+        <p className="text-xs font-medium text-amber-700">
+          Blockers: {workState.blockers.join(', ')}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5 text-xs">
         {items.map((item) => (
-          <div
+          <span
             key={item.label}
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors',
-              item.warning
-                  ? 'bg-warning/10 border-warning/30 text-warning'
-                : item.done
-                  ? 'bg-success/10 border-success/30 text-success'
-                  : 'bg-muted/50 border-border text-muted-foreground'
-            )}
             title={item.hint}
+            className={cn(
+              'inline-flex items-center gap-1.5 font-medium',
+              item.warning
+                ? 'text-amber-700'
+                : item.done
+                  ? 'text-emerald-700'
+                  : 'text-slate-500'
+            )}
           >
             {item.warning ? (
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             ) : item.done ? (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
             ) : (
-              <Circle className="w-3.5 h-3.5 shrink-0" />
+              <Circle className="h-3.5 w-3.5 shrink-0 text-slate-300" />
             )}
-            {item.label}
-            {item.hint && (
-              <span className="text-[10px] font-normal opacity-70"> ({item.hint})</span>
-            )}
-          </div>
+            <span>{item.label}</span>
+          </span>
         ))}
+        {offerReady && !offerSent && (
+          <span className="text-emerald-700 font-semibold">· Ready for Offer Letter</span>
+        )}
+        {offerSent && (
+          <span className="text-sky-700 font-semibold">· Offer letter sent</span>
+        )}
       </div>
-
-      {offerReady && !offerSent && (
-        <div className="mt-3 flex items-center gap-2 rounded-lg border border-success/20 bg-success/10 px-3 py-2 text-xs font-medium text-success">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          Candidate is ready. Open Offer Letter to send.
-        </div>
-      )}
-
-      {offerSent && (
-        <div className="mt-3 flex items-center gap-2 rounded-lg border border-info/20 bg-info/10 px-3 py-2 text-xs font-medium text-info">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          Offer letter sent.
-        </div>
-      )}
     </div>
   );
 }

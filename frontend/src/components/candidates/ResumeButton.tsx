@@ -39,7 +39,7 @@ export function ResumeButton({
         type="button"
         title="View Resume"
         className={cn(
-          'flex items-center justify-center p-1.5 bg-blue-50 text-blue-700 border border-blue-200/90 hover:bg-blue-600 hover:text-white transition-all rounded-md shadow-2xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20',
+          'flex items-center justify-center p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 transition-colors rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20',
           className,
         )}
         onClick={handleClick}

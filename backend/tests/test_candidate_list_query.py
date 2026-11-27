@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from app.core.branding import RIVER
-from app.models.enums import UserRole
+from app.models.enums import PipelineStage, UserRole
 from app.schemas.candidate_query import CandidateListQuery
 from app.services.candidate_list_query import build_candidate_list_metadata_query, build_candidate_list_query
 
@@ -101,4 +101,24 @@ def test_queue_clause_evaluates_correctly_with_null_offer_and_pre_form():
         sql = str(needs_action_expr.compile())
         assert "coalesce" in sql.lower()
         assert "cast(" in sql.lower() and "as varchar" in sql.lower()
+
+
+def test_stage_filter_expands_logical_stage_aliases():
+    user = SimpleNamespace(role=UserRole.HO_HR, brand=None, branch_location=None)
+
+    ho_sql = str(
+        build_candidate_list_query(user, CandidateListQuery(stage=[PipelineStage.HO_INTERVIEWS]))
+        .compile(compile_kwargs={"literal_binds": True})
+    )
+    assert "HO_INTERVIEWS" in ho_sql
+    assert "HO_HR_INTERVIEW" in ho_sql
+    assert "HO_DEPT_INTERVIEW" in ho_sql
+
+    local_user = SimpleNamespace(role=UserRole.LOCAL_HR, brand=None, branch_location="Cochin")
+    initial_sql = str(
+        build_candidate_list_query(local_user, CandidateListQuery(stage=[PipelineStage.CALL_LETTER]))
+        .compile(compile_kwargs={"literal_binds": True})
+    )
+    assert "CALL_LETTER" in initial_sql
+    assert "CANDIDATE_FORM" in initial_sql
 

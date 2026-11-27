@@ -229,6 +229,10 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: 'admin',
+        element: <Navigate to="/admin/dashboard" replace />,
+      },
+      {
         path: 'admin/users',
         element: (
           <RoleRoute allowed={['ADMIN']}>

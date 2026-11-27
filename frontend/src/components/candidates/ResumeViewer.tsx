@@ -157,8 +157,9 @@ function ResumeViewerModal({
       onClose={onClose}
       title="Resume"
       size="full"
+      bodyClassName="flex flex-col overflow-hidden"
     >
-      <div className="h-full min-h-[70vh] flex flex-col">
+      <div className="flex-1 min-h-0 flex flex-col">
         {loading && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3">
             <LoadingSpinner size="lg" />
@@ -173,7 +174,7 @@ function ResumeViewerModal({
         )}
 
         {!loading && !error && resume && isPdfContent(resume.contentType, resume.fileName) && (
-          <div className="flex-1 flex flex-col overflow-hidden bg-muted/30">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-muted/30">
             <div className="flex items-center justify-between px-4 py-3 bg-surface border-b border-border shrink-0">
               <span className="text-sm font-medium text-text-primary truncate pr-4">
                 {resume.fileName}
@@ -186,14 +187,14 @@ function ResumeViewerModal({
                 </Button>
               </div>
             </div>
-            <div className="flex-1 overflow-auto relative p-4 flex justify-center bg-slate-200">
-              <PdfViewer blob={resume.blob} url={resume.blobUrl} className="max-w-[210mm]" />
+            <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain relative p-4 bg-slate-200">
+              <PdfViewer blob={resume.blob} url={resume.blobUrl} className="mx-auto max-w-[210mm]" />
             </div>
           </div>
         )}
 
         {!loading && !error && resume && !isPdfContent(resume.contentType, resume.fileName) && (
-          <div className="flex-1 flex flex-col overflow-hidden bg-muted/30">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-muted/30">
             <div className="flex items-center justify-between px-4 py-3 bg-surface border-b border-border shrink-0">
               <span className="text-sm font-medium text-text-primary truncate pr-4">
                 {resume.fileName}
@@ -206,8 +207,8 @@ function ResumeViewerModal({
                 </Button>
               </div>
             </div>
-            <div className="flex-1 overflow-auto relative p-4 flex justify-center bg-slate-200">
-              <DocxViewer blob={resume.blob} className="max-w-[210mm] shadow-lg rounded" />
+            <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain relative p-4 bg-slate-200">
+              <DocxViewer blob={resume.blob} className="mx-auto max-w-[210mm] shadow-lg rounded" />
             </div>
           </div>
         )}

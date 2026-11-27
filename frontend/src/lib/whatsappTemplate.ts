@@ -379,6 +379,11 @@ export function buildTechnicalTestWhatsAppMessage(input: {
   return lines.join('\n');
 }
 
+export const NIPPON_HO_MEETING_POINT =
+  'Nippon Toyota, Kalamassery (Floor 3rd – Sales Training Room / HR Department)';
+export const NIPPON_HO_MAPS_LINK =
+  'https://www.google.com/maps/dir/10.0517264,76.3289828/Nippon+Toyota+Kalamassery/@10.0532732,76.320385,16z/data=!3m1!4b1!4m9!4m8!1m1!4e1!1m5!1m1!1s0x3b080c2db1f58613:0x58a056812a3dd924!2m2!1d76.3213193!2d10.054305';
+
 export function buildHeadOfficeInterviewWhatsAppMessage(input: {
   brand?: string | null;
   candidateName: string;
@@ -389,40 +394,79 @@ export function buildHeadOfficeInterviewWhatsAppMessage(input: {
   locationOrLink: string;
   recruiterName: string;
 }): string {
+  const brand = getBrandConfig(input.brand);
+  const isRiver = brand.key === 'RIVER';
   const isOnline = input.mode.trim().toLowerCase() === 'online';
-  const scheduleLines = [
-    `Date: *${input.date}*`,
-    `Reporting time: *${input.time}*`,
-    `Mode: ${input.mode}`,
-  ];
+
   if (isOnline) {
-    scheduleLines.push(
+    return [
+      `Dear ${input.candidateName},`,
+      '',
+      `Your Head Office interview for *${input.position}* is scheduled.`,
+      '',
+      `Date: *${input.date}*`,
+      `Reporting time: *${input.time}*`,
+      `Mode: ${input.mode}`,
       '',
       'More details about the online meeting, including the joining link, will be shared with you shortly.',
       '',
       'Please be ready at the scheduled time.',
-    );
-  } else {
-    scheduleLines.push(`Location: ${input.locationOrLink}`);
+      '',
+      'Please keep your phone available for the joining details.',
+      '',
+      'Regards',
+      input.recruiterName,
+      `${brand.name} HR`,
+    ].join('\n');
+  }
+
+  const meetingPoint =
+    input.locationOrLink.trim() && input.locationOrLink.trim() !== 'Location or link not set'
+      ? input.locationOrLink.trim()
+      : isRiver
+        ? 'River HR desk'
+        : NIPPON_HO_MEETING_POINT;
+
+  if (isRiver) {
+    return [
+      `Dear ${input.candidateName},`,
+      '',
+      `"Greetings from ${brand.name} HRD"`,
+      '',
+      `This is to inform you that, pertaining to your application for *${input.position}*, we have scheduled a direct interview on *${input.date}* at ${brand.name}.`,
+      '',
+      `Reporting Time – *${input.time}*`,
+      'Dress Code – Formal Wear with Proper Grooming (Mandatory)',
+      `Meeting Point – ${meetingPoint}`,
+      'Touch Point 1 – River Talent Acquisition',
+      '',
+      'Please bring an updated bio-data and a passport size photo.',
+      '',
+      'Regards',
+      'Talent Acquisition Team',
+      brand.name,
+    ].join('\n');
   }
 
   return [
     `Dear ${input.candidateName},`,
     '',
-    `Your Head Office interview for *${input.position}* is scheduled.`,
+    '"Greetings from Nippon HRD"',
     '',
-    ...scheduleLines,
+    `This is to inform you that, pertaining to your application for *${input.position}*, we have scheduled a Direct interview on *${input.date}* at Nippon Toyota, Kalamassery.`,
     '',
-    ...(isOnline
-      ? ['Please keep your phone available for the joining details.']
-      : [
-          'Please bring an updated bio-data and a passport size photo.',
-          'Dress Code - Formal Wear with Proper Grooming (Mandatory)',
-          'Please be on time.',
-        ]),
+    `Reporting Time – *${input.time}*`,
+    'Dress Code – Formal Wear with Proper Grooming (Mandatory)',
+    `Meeting Point – ${meetingPoint}`,
+    'Touch Point 1 – Sreehari (HRD) 8606986060',
+    'Touch Point 2 – Mathew (HRD) 9544286099',
+    `Location Link – ${NIPPON_HO_MAPS_LINK}`,
+    '',
+    'Please bring an updated bio-data and a passport size photo.',
     '',
     'Regards',
-    input.recruiterName,
-    `${getBrandConfig(input.brand).name} HR`,
+    'Talent Acquisition Team',
+    'Nippon Toyota',
+    '9544286099',
   ].join('\n');
 }

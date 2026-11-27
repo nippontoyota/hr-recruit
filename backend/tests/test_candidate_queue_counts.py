@@ -11,8 +11,8 @@ from app.schemas.candidate_query import CandidateListQuery
 
 def test_queue_counts_returns_expected_structure():
     mock_db = Mock()
-    # Mock row returned by db.execute().one(): (total, needs_action, waiting_for_candidate, waiting_for_ho, ready_for_offer, on_hold, stalled)
-    mock_db.execute.return_value.one.return_value = (150, 40, 10, 50, 15, 8, 27)
+    # Mock row returned by db.execute().one(): (total, needs_action, waiting_for_candidate, waiting_for_ho, ready_for_offer, on_hold, stalled, new_ho_cases)
+    mock_db.execute.return_value.one.return_value = (150, 40, 10, 50, 15, 8, 27, 12)
 
     test_user = User(
         id=uuid4(),
@@ -32,3 +32,4 @@ def test_queue_counts_returns_expected_structure():
     assert result["READY_FOR_OFFER"] == 15
     assert result["ON_HOLD"] == 8
     assert result["STALLED"] == 27
+    assert result["NEW_HO_CASES"] == 12

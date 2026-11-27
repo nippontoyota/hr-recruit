@@ -177,7 +177,7 @@ export function SalarySheetUpload({
           disabled={busy}
           onClick={() => inputRef.current?.click()}
           className={cn(
-            'bg-emerald-700 hover:bg-emerald-800 text-white border-0 shadow-xs cursor-pointer',
+            'bg-emerald-700 hover:bg-emerald-800 text-white font-bold border-0 shadow-xs cursor-pointer',
             compact && 'min-h-0 h-8 px-3 text-xs',
             className
           )}

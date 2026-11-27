@@ -254,9 +254,9 @@
 
 .iaf-screen-wrap {
   overflow-x: auto;
-  background: #e2e8f0;
+  background: #ffffff;
   border-radius: 12px;
-  padding: 20px 12px 24px;
+  padding: 12px 4px 16px;
 }
 
 .iaf-doc {
@@ -823,5 +823,18 @@
 /* Hide close/cross button completely */
 [data-sonner-toast] [data-close-button] {
   display: none !important;
+}
+
+@keyframes search-caret-blink {
+  0%, 15%, 85%, 100% {
+    opacity: 1;
+  }
+  45%, 55% {
+    opacity: 0;
+  }
+}
+
+.animate-search-caret {
+  animation: search-caret-blink 0.68s ease-in-out infinite;
 }
 

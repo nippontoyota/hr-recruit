@@ -38,7 +38,7 @@ from app.schemas.candidate import (
     CandidateOut,
     CandidateWorkState,
 )
-from app.schemas.candidate_query import CandidateListQuery
+from app.schemas.candidate_query import CandidateListQuery, get_candidate_list_query
 
 from app.services.candidate_service import (
     create_candidate,
@@ -363,7 +363,7 @@ def _candidate_list_query(
 
 @router.get("/export.xlsx")
 def export_candidates(
-    query: CandidateListQuery = Depends(),
+    query: CandidateListQuery = Depends(get_candidate_list_query),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR)),
 ):
@@ -383,7 +383,7 @@ def export_candidates(
 
 @router.get("/export.csv")
 def export_candidates_csv(
-    query: CandidateListQuery = Depends(),
+    query: CandidateListQuery = Depends(get_candidate_list_query),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
 ):
@@ -402,7 +402,7 @@ def export_candidates_csv(
 
 @router.get("", response_model=CandidatePaginatedOut)
 def list_candidates(
-    query: CandidateListQuery = Depends(),
+    query: CandidateListQuery = Depends(get_candidate_list_query),
     include_work_state: bool = Query(default=True),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
@@ -436,7 +436,7 @@ def list_candidates(
 
 @router.get("/queue-counts", response_model=dict[str, int])
 def candidate_queue_counts(
-    query: CandidateListQuery = Depends(),
+    query: CandidateListQuery = Depends(get_candidate_list_query),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
 ):
@@ -452,6 +452,7 @@ def candidate_queue_counts(
         func.count(case((queue_clause("READY_FOR_OFFER", now_cutoff), 1))).label("ready_for_offer"),
         func.count(case((queue_clause("ON_HOLD", now_cutoff), 1))).label("on_hold"),
         func.count(case((queue_clause("STALLED", now_cutoff), 1))).label("stalled"),
+        func.count(case((Candidate.current_stage == PipelineStage.SENT_TO_HO, 1))).label("new_ho_cases"),
     )
     row = db.execute(counts_stmt).one()
     return {
@@ -462,6 +463,7 @@ def candidate_queue_counts(
         "READY_FOR_OFFER": int(row[4] or 0),
         "ON_HOLD": int(row[5] or 0),
         "STALLED": int(row[6] or 0),
+        "NEW_HO_CASES": int(row[7] or 0) if len(row) > 7 else 0,
     }
 
 

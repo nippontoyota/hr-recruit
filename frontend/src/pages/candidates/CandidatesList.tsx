@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Button, Modal, LoadingSpinner, EmptyState, Badge } from '../../components/ui';
-import { Plus, RefreshCw, Trash, CheckSquare, Square, Minus, Play, Users, Download, ArrowDown, ArrowUp } from 'lucide-react';
+import { Plus, RefreshCw, Trash, Play, Users, ArrowDown, ArrowUp } from 'lucide-react';
 import { useAuth } from '../../auth';
-import { deleteCandidate, bulkDeleteCandidates, unholdCandidate, downloadCandidatesExcel } from '../../api/candidates';
-import { getStageBadgeVariant, stageLabel, isCandidateQueue, type CandidateQueue } from '../../lib/stages';
+import { deleteCandidate, unholdCandidate } from '../../api/candidates';
+import { formatSource, getStagePillClass, stageLabel, isCandidateQueue, type CandidateQueue } from '../../lib/stages';
 import type { Candidate } from '../../types';
-import { PIPELINE_STAGES, HO_PIPELINE_STAGES, HO_POST_SEND_STAGES } from '../../types';
+import { HO_POST_SEND_STAGES } from '../../types';
 import { AddCandidateForm } from '../../components/candidates/AddCandidateForm';
 import { ResumeButton } from '../../components/candidates/ResumeButton';
 import { SalarySheetUpload } from '../../components/candidates/SalarySheetUpload';
 import { RecentOpeningsCard } from '../../components/candidates/RecentOpeningsCard';
-import { CandidateFilters } from '../../components/candidates/CandidateFilters';
+import { CandidateFilters, type StageFilterOption } from '../../components/candidates/CandidateFilters';
 import { WorkQueueSummary } from '../../components/candidates/WorkQueueSummary';
 import { cn, extractError } from '../../lib/utils';
 import { formatDateDmy } from '../../lib/dateTime';
@@ -20,8 +21,110 @@ import { getCandidateWorkState } from '../../lib/candidateWork';
 import { useCandidatesList } from '../../hooks/api/useCandidates';
 import { toast } from 'sonner';
 import { cycleSort, type CandidateSortField } from '../../lib/candidateListQuery';
-import { getBrandConfig, formatBranchName } from '../../lib/branding';
+import { formatBranchName } from '../../lib/branding';
 import { prefetchRoute } from '../../lib/routePrefetch';
+
+const BRANCH_STAGE_FILTERS: StageFilterOption[] = [
+  {
+    value: 'CALL_LETTER',
+    label: 'Initial Review',
+    stages: ['CALL_LETTER'],
+    dotClass: 'bg-slate-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
+    activeClass: 'border-slate-300 bg-slate-100 text-slate-800',
+  },
+  {
+    value: 'BRANCH_EVAL',
+    label: 'Interviews & Tests',
+    stages: ['INTERVIEWS', 'TEST', 'BACKGROUND_VERIFICATION', 'APPLICATION'],
+    dotClass: 'bg-indigo-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50/60',
+    activeClass: 'border-indigo-300 bg-indigo-50 text-indigo-800',
+  },
+  {
+    value: 'SENT_TO_HO_ALL',
+    label: 'Sent to HO',
+    stages: ['SENT_TO_HO', 'HO_INTERVIEW_INTIMATION', 'HO_INTERVIEWS', 'CSS', 'SALARY_DETAILS', 'FINAL_APPROVAL', 'OFFER_RESPONSE'],
+    dotClass: 'bg-blue-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-blue-50/60',
+    activeClass: 'border-blue-300 bg-blue-50 text-blue-800',
+  },
+  {
+    value: 'HIRED',
+    label: 'Hired',
+    stages: ['HIRED'],
+    dotClass: 'bg-emerald-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-emerald-200 hover:bg-emerald-50/60',
+    activeClass: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  },
+  {
+    value: 'ON_HOLD',
+    label: 'On Hold',
+    stages: ['ON_HOLD'],
+    dotClass: 'bg-amber-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-amber-200 hover:bg-amber-50/60',
+    activeClass: 'border-amber-300 bg-amber-50 text-amber-800',
+  },
+  {
+    value: 'REJECTED',
+    label: 'Rejected',
+    stages: ['REJECTED'],
+    dotClass: 'bg-rose-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50/60',
+    activeClass: 'border-rose-300 bg-rose-50 text-rose-800',
+  },
+];
+
+const HO_STAGE_FILTERS: StageFilterOption[] = [
+  {
+    value: 'SENT_TO_HO',
+    label: 'New Arrivals',
+    stages: ['SENT_TO_HO'],
+    dotClass: 'bg-blue-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-blue-50/60',
+    activeClass: 'border-blue-300 bg-blue-50 text-blue-800',
+  },
+  {
+    value: 'HO_INTERVIEWS_ALL',
+    label: 'HO Interviews',
+    stages: ['HO_INTERVIEW_INTIMATION', 'HO_INTERVIEWS'],
+    dotClass: 'bg-violet-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-violet-200 hover:bg-violet-50/60',
+    activeClass: 'border-violet-300 bg-violet-50 text-violet-800',
+  },
+  {
+    value: 'SALARY_OFFER_ALL',
+    label: 'Salary & Offer',
+    stages: ['CSS', 'SALARY_DETAILS', 'FINAL_APPROVAL', 'OFFER_RESPONSE'],
+    dotClass: 'bg-orange-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-orange-200 hover:bg-orange-50/60',
+    activeClass: 'border-orange-300 bg-orange-50 text-orange-800',
+  },
+  {
+    value: 'HIRED',
+    label: 'Hired',
+    stages: ['HIRED'],
+    dotClass: 'bg-emerald-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-emerald-200 hover:bg-emerald-50/60',
+    activeClass: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  },
+  {
+    value: 'ON_HOLD',
+    label: 'On Hold',
+    stages: ['ON_HOLD'],
+    dotClass: 'bg-amber-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-amber-200 hover:bg-amber-50/60',
+    activeClass: 'border-amber-300 bg-amber-50 text-amber-800',
+  },
+  {
+    value: 'REJECTED',
+    label: 'Rejected',
+    stages: ['REJECTED'],
+    dotClass: 'bg-rose-500',
+    chipClass: 'border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50/60',
+    activeClass: 'border-rose-300 bg-rose-50 text-rose-800',
+  },
+];
 
 function CandidatesTableSkeleton() {
   return (
@@ -51,13 +154,15 @@ function HeaderSort({ label, field, query, onSort }: { label: string; field: Can
 
 export default function CandidatesList() {
   const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedQueue: CandidateQueue | '' = isCandidateQueue(searchParams.get('queue')) ? searchParams.get('queue') as CandidateQueue : '';
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
+  const isHoHr = user?.role === 'HO_HR';
   const canRegister = user?.role === 'LOCAL_HR';
-  const canExport = user?.role === 'HO_HR' || user?.role === 'ADMIN';
-  const canUploadSalary = user?.role === 'HO_HR' || user?.role === 'ADMIN';
+  // const canExport = user?.role === 'HO_HR' || user?.role === 'ADMIN';
+  const canUploadSalary = isHoHr;
   const canDelete = ['ADMIN', 'HO_HR', 'LOCAL_HR'].includes(user?.role as string);
   const isLocalHrLocked = (c: Candidate) =>
     user?.role === 'LOCAL_HR' && (HO_POST_SEND_STAGES.includes(c.current_stage) || !!c.handed_over_to_ho);
@@ -91,14 +196,9 @@ export default function CandidatesList() {
   const [candidateToDelete, setCandidateToDelete] = useState<Candidate | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Multi-select
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
-  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-
   // Add form
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  // const [isExporting, setIsExporting] = useState(false);
 
   const handleSort = (field: CandidateSortField) => {
     const nextQuery = cycleSort(advancedQuery, field);
@@ -107,6 +207,7 @@ export default function CandidatesList() {
     setPage(1);
   };
 
+  /*
   const handleExcelExport = async () => {
     setIsExporting(true);
     try {
@@ -130,9 +231,7 @@ export default function CandidatesList() {
       setIsExporting(false);
     }
   };
-
-  // Clear selection when filters change
-  useEffect(() => { setSelectedIds(new Set()); }, [searchQuery, stageFilter, selectedQueue]);
+  */
 
   useEffect(() => {
     setAdvancedQuery((prev) => {
@@ -164,40 +263,6 @@ export default function CandidatesList() {
     [candidates, advancedQuery.nextActions]
   );
 
-  // Select-all derived state
-  const allVisibleIds = useMemo(() => filteredCandidates.map((c) => c.id), [filteredCandidates]);
-  const selectedVisibleCount = useMemo(() => allVisibleIds.filter((id) => selectedIds.has(id)).length, [allVisibleIds, selectedIds]);
-  const allSelected = allVisibleIds.length > 0 && selectedVisibleCount === allVisibleIds.length;
-  const someSelected = selectedVisibleCount > 0 && !allSelected;
-
-  function toggleSelectAll() {
-    if (allSelected) {
-      // Deselect all visible
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        allVisibleIds.forEach((id) => next.delete(id));
-        return next;
-      });
-    } else {
-      // Select all visible
-      setSelectedIds((prev) => new Set([...prev, ...allVisibleIds]));
-    }
-  }
-
-  function toggleSelect(id: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function clearSelection() {
-    setSelectedIds(new Set());
-  }
-
   // Single delete
   const handleDeleteCandidate = async () => {
     if (!candidateToDelete) return;
@@ -205,7 +270,6 @@ export default function CandidatesList() {
     try {
       await deleteCandidate(candidateToDelete.id);
       setCandidateToDelete(null);
-      setSelectedIds((prev) => { const n = new Set(prev); n.delete(candidateToDelete.id); return n; });
       await fetchCandidatesList();
       toast.success('Candidate deleted successfully');
     } catch (err: any) {
@@ -229,44 +293,43 @@ export default function CandidatesList() {
     }
   };
 
-  // Bulk delete
-  const handleBulkDelete = async () => {
-    setIsBulkDeleting(true);
-    const ids = [...selectedIds];
-    
-    try {
-      const { success_count, failed_ids } = await bulkDeleteCandidates(ids);
-      
-      await fetchCandidatesList();
-      // Keep failed ones selected so HR can retry
-      setSelectedIds(new Set(failed_ids));
-      setShowBulkDeleteConfirm(false);
-      
-      if (failed_ids.length === 0) {
-        toast.success(`${success_count} candidate${success_count > 1 ? 's' : ''} deleted`);
-      } else {
-        toast.error(`${success_count} deleted, ${failed_ids.length} failed. Still selected.`);
-      }
-    } catch (err) {
-      toast.error(extractError(err, 'Failed to bulk delete candidates'));
-    } finally {
-      setIsBulkDeleting(false);
-    }
-  };
-
 
   const filtersActive = Boolean(searchQuery || stageFilter || selectedQueue || activeFilterCount);
   const showEmptyRoster = !loading && !loadError && candidates.length === 0 && !filtersActive;
   const noMatches = !loading && !loadError && candidates.length > 0 && filteredCandidates.length === 0;
-  const resultSummary = loading
-    ? 'Loading candidates'
-    : `${filteredCandidates.length} candidate${filteredCandidates.length === 1 ? '' : 's'} shown${totalCount > filteredCandidates.length ? ` of ${totalCount}` : ''}`;
+  const hasOnHoldWithResume = filteredCandidates.some(
+    (c) => c.current_stage === 'ON_HOLD' && !isLocalHrLocked(c) && c.has_resume
+  );
+  const pendingCasesCount = queueCounts['NEW_HO_CASES'];
+  const showPendingBadge = pendingCasesCount !== undefined;
+  const hasPendingCases = (pendingCasesCount ?? 0) > 0;
+  const isPendingCasesActive = stageFilter === 'SENT_TO_HO';
+
+  const stageOptions = user?.role === 'HO_HR' || user?.role === 'ADMIN' ? HO_STAGE_FILTERS : BRANCH_STAGE_FILTERS;
+  const activeStages = stageFilter ? [stageFilter] : advancedQuery.stages;
+  const selectedStageOption = stageOptions.find(
+    (opt) => opt.stages.length === activeStages.length && opt.stages.every((stage, idx) => stage === activeStages[idx])
+  );
+
+  const handleStageSelect = (option: StageFilterOption | null) => {
+    if (!option) {
+      setStageFilter('');
+      setAdvancedQuery((previous) => ({ ...previous, stages: [] }));
+    } else if (option.stages.length === 1) {
+      setAdvancedQuery((previous) => ({ ...previous, stages: [] }));
+      setStageFilter(option.stages[0]);
+    } else {
+      setStageFilter('');
+      setAdvancedQuery((previous) => ({ ...previous, stages: option.stages }));
+    }
+    setPage(1);
+  };
 
   return (
     <>
       {isAdmin && <PageHeader title="Candidates" />}
 
-      <div className="space-y-4">
+      <div className="space-y-4 pb-8">
           <RecentOpeningsCard />
 
           <WorkQueueSummary
@@ -276,45 +339,98 @@ export default function CandidatesList() {
             selectedQueue={selectedQueue}
             onQueueChange={setQueue}
             isLoading={loading || queuesLoading}
-            actions={
-              canUploadSalary || canExport ? (
-                <>
-                  {canUploadSalary && (
-                    <SalarySheetUpload
-                      onDone={() => void fetchCandidatesList()}
-                    />
-                  )}
-                  {canExport && (
-                    <Button variant="secondary" size="sm" onClick={() => void handleExcelExport()} disabled={isExporting}>
-                      <Download className="w-4 h-4 mr-1.5 text-emerald-600" />
-                      {isExporting ? 'Preparing…' : 'Download Candidate List'}
-                    </Button>
-                  )}
-                </>
-              ) : undefined
-            }
           />
           <CandidateFilters
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            stageFilter={stageFilter}
-            onStageChange={(value) => { setAdvancedQuery((previous) => ({ ...previous, stages: [] })); setStageFilter(value); setPage(1); }}
-            stages={PIPELINE_STAGES.filter((stage) => user?.role === 'HO_HR' || user?.role === 'ADMIN'
-              ? HO_PIPELINE_STAGES.includes(stage) || stage === 'REJECTED'
-              : true)}
+            onSearchChange={(value) => { setSearchQuery(value); setPage(1); }}
+            selectedStageValue={selectedStageOption?.value ?? ''}
+            onStageSelect={handleStageSelect}
+            stageOptions={stageOptions}
+            searchPlaceholder={
+              user?.role === 'HO_HR' || user?.role === 'ADMIN'
+                ? 'Search name, ID, branch, phone...'
+                : 'Search name, ID, phone, position...'
+            }
+            leadingActions={
+              canUploadSalary ? (
+                <>
+                  <SalarySheetUpload
+                    onDone={() => void fetchCandidatesList()}
+                    className="h-9 min-h-9 rounded-xl"
+                  />
+                  {/* {canExport && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => void handleExcelExport()}
+                      disabled={isExporting}
+                      className="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-0 shadow-xs cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 mr-1.5 text-white" />
+                      {isExporting ? 'Preparing…' : 'Download Candidate List'}
+                    </Button>
+                  )} */}
+                </>
+              ) : undefined
+            }
             action={
               canRegister ? (
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(true)}
-                  className="inline-flex h-11 w-full sm:w-auto shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
+                  className="inline-flex h-9 w-full sm:w-auto shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-3.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
                 >
                   Add candidate
+                </button>
+              ) : isHoHr ? (
+                <button
+                  type="button"
+                  aria-pressed={isPendingCasesActive}
+                  onClick={() => {
+                    setAdvancedQuery((previous) => ({ ...previous, stages: [] }));
+                    if (!isPendingCasesActive && selectedQueue) setQueue('');
+                    setStageFilter((prev) => (prev === 'SENT_TO_HO' ? '' : 'SENT_TO_HO'));
+                    setPage(1);
+                  }}
+                  className={cn(
+                    'inline-flex h-9 w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-xs sm:text-sm font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer focus:outline-none',
+                    isPendingCasesActive
+                      ? 'border-amber-600 bg-amber-600 text-white shadow-xs'
+                      : hasPendingCases
+                        ? 'border-amber-200 bg-amber-50/85 text-amber-900 hover:border-amber-300 hover:bg-amber-100/80 shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                  )}
+                >
+                  <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+                    {hasPendingCases && (
+                      <span
+                        className={cn(
+                          'absolute inline-flex h-full w-full rounded-full motion-safe:animate-ping opacity-75',
+                          isPendingCasesActive ? 'bg-white' : 'bg-amber-500'
+                        )}
+                      />
+                    )}
+                    <span
+                      className={cn(
+                        'relative inline-flex h-2 w-2 rounded-full',
+                        isPendingCasesActive
+                          ? 'bg-white'
+                          : hasPendingCases
+                            ? 'bg-amber-500'
+                            : 'bg-slate-300'
+                      )}
+                    />
+                  </span>
+                  <span>
+                    Pending Cases
+                    {showPendingBadge && (
+                      <span className="ml-1 tabular-nums font-bold">({pendingCasesCount})</span>
+                    )}
+                  </span>
                 </button>
               ) : undefined
             }
           />
-          <p className="px-1 text-xs text-muted-foreground" aria-live="polite">{resultSummary}</p>
           <div className="sr-only" aria-live="polite">{loading ? 'Loading candidates.' : `${filteredCandidates.length} candidates available.`}</div>
 
           {loading && candidates.length === 0 ? (
@@ -357,48 +473,54 @@ export default function CandidatesList() {
           ) : (
           <div className="page-card rounded-none border-slate-300 bg-white overflow-hidden" aria-busy={refreshing}>
             <div className="overflow-x-auto bg-white">
-              <table className="data-table w-full bg-white text-left border-collapse whitespace-nowrap [&_th]:px-2.5 [&_th]:py-2 [&_td]:px-2.5 [&_td]:py-1.5">
+              <table className="data-table w-full bg-white text-center border-collapse whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:text-center [&_td]:px-3 [&_td]:py-1.5 [&_td]:text-center">
                 <thead className="bg-slate-200/80 border-b border-slate-300 [&_th]:normal-case [&_th]:tracking-normal [&_th]:text-slate-900 [&_th]:font-bold [&_th]:text-[13px] [&_th]:border-slate-300">
                   <tr>
-                    {/* Select-all checkbox */}
-                    <th className="w-10">
-                      <button
-                        type="button"
-                        onClick={toggleSelectAll}
-                        className="flex items-center justify-center rounded p-1 text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
-                        aria-label={allSelected ? 'Deselect all visible candidates' : 'Select all visible candidates'}
-                        title={allSelected ? 'Deselect all' : 'Select all visible'}
-                      >
-                        {allSelected ? (
-                          <CheckSquare className="w-4 h-4 text-primary" />
-                        ) : someSelected ? (
-                          <Minus className="w-4 h-4 text-primary" />
-                        ) : (
-                          <Square className="w-4 h-4" />
-                        )}
-                      </button>
-                    </th>
                     <th className="w-12 text-center">Sl. No.</th>
-                    <th><HeaderSort label="Candidate" field="full_name" query={advancedQuery} onSort={() => handleSort('full_name')} /></th>
+                    <th className="pl-4 text-left!"><HeaderSort label="Candidate" field="full_name" query={advancedQuery} onSort={() => handleSort('full_name')} /></th>
                     <th><HeaderSort label="Position" field="position_applied_for" query={advancedQuery} onSort={() => handleSort('position_applied_for')} /></th>
                     <th><HeaderSort label="Stage" field="current_stage" query={advancedQuery} onSort={() => handleSort('current_stage')} /></th>
                     <th><HeaderSort label="Offer response" field="offer_status" query={advancedQuery} onSort={() => handleSort('offer_status')} /></th>
                     <th><HeaderSort label="Branch" field="branch_location" query={advancedQuery} onSort={() => handleSort('branch_location')} /></th>
-                    <th><HeaderSort label="Next action" field="next_action" query={advancedQuery} onSort={() => handleSort('next_action')} /></th>
+                    <th><HeaderSort label="Source" field="source" query={advancedQuery} onSort={() => handleSort('source')} /></th>
                     <th><HeaderSort label="Date added" field="created_at" query={advancedQuery} onSort={() => handleSort('created_at')} /></th>
-                    <th className="w-24 text-center">Actions</th>
+                    <th className={cn('text-center', hasOnHoldWithResume ? 'w-36' : 'w-24')}>Actions</th>
                   </tr>
                 </thead>
-                <tbody className="bg-white">
+                <motion.tbody
+                  key={`${selectedQueue || 'all'}-${selectedStageOption?.value || 'all'}`}
+                  initial={reduceMotion ? false : { opacity: 0.3 }}
+                  animate={{ opacity: refreshing ? 0.55 : 1 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="bg-white"
+                >
                   {noMatches ? (
                     <tr>
-                      <td colSpan={10} className="py-10 text-center text-sm text-muted-foreground">
+                      <td colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
                         No candidates match the selected search, stage, or queue. Try clearing a filter.
                       </td>
                     </tr>
                   ) : filteredCandidates.map((candidate, index) => {
-                    const isSelected = selectedIds.has(candidate.id);
                     const isOnHold = candidate.current_stage === 'ON_HOLD';
+                    const showUnhold = isOnHold && !isLocalHrLocked(candidate);
+                    const renderUnholdButton = (extraClass?: string) => (
+                      <button
+                        type="button"
+                        className={cn(
+                          'flex items-center justify-center p-1.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition-colors rounded-sm focus:outline-none cursor-pointer',
+                          extraClass
+                        )}
+                        onClick={(e) => handleUnhold(candidate, e)}
+                        disabled={resumingId === candidate.id}
+                        title="Remove from hold"
+                      >
+                        {resumingId === candidate.id ? (
+                          <LoadingSpinner size="sm" />
+                        ) : (
+                          <Play className="w-4 h-4 fill-current" strokeWidth={2} />
+                        )}
+                      </button>
+                    );
                     const workState = getCandidateWorkState(candidate);
                     const serialNumber = (page - 1) * limit + index + 1;
                     return (
@@ -428,33 +550,15 @@ export default function CandidatesList() {
                         tabIndex={0}
                         aria-label={`Open ${candidate.full_name} candidate profile`}
                         className={cn(
-                          'group cursor-pointer border-b border-border transition-colors hover:bg-emerald-50/60 focus:outline-none focus-visible:bg-emerald-50/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
-                          isSelected ? 'bg-primary/5 hover:bg-emerald-50/60' : isOnHold ? 'bg-amber-50/35 hover:bg-emerald-50/60' : 'bg-white'
+                          'group cursor-pointer border-b border-border bg-white transition-colors hover:bg-emerald-50/60 focus:outline-none focus-visible:bg-emerald-50/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary'
                         )}
                       >
-                        {/* Row checkbox */}
-                        <td className="w-10">
-                          <button
-                            type="button"
-                            aria-label={`${isSelected ? 'Deselect' : 'Select'} ${candidate.full_name}`}
-                            aria-pressed={isSelected}
-                            onClick={(event) => toggleSelect(candidate.id, event)}
-                            className="flex items-center justify-center rounded p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
-                          >
-                            {isSelected ? (
-                              <CheckSquare className="h-4 w-4 text-primary" aria-hidden="true" />
-                            ) : (
-                              <Square className="h-4 w-4 text-muted-foreground/40 group-hover:text-muted-foreground transition-colors" aria-hidden="true" />
-                            )}
-                          </button>
-                        </td>
-
-                        <td className="w-12 text-center text-[13px] font-semibold text-slate-500 tabular-nums">
+                        <td className="w-12 text-center text-[13px] font-semibold text-slate-800 tabular-nums">
                           {serialNumber}
                         </td>
 
-                        <td>
-                          <div className="flex flex-col">
+                        <td className="pl-4 text-left!">
+                          <div className="flex flex-col items-start text-left">
                             <a
                               href={`/candidates/${candidate.id}`}
                               onMouseEnter={() => prefetchRoute('candidate-profile')}
@@ -487,8 +591,8 @@ export default function CandidatesList() {
                           {candidate.position_applied_for || candidate.experience || '-'}
                         </td>
                         <td>
-                          <div className="flex flex-col items-start gap-0.5">
-                            <Badge variant={getStageBadgeVariant(candidate.current_stage)}>
+                          <div className="flex flex-col items-center gap-0.5">
+                            <Badge variant="outline" className={getStagePillClass(candidate.current_stage)}>
                               {stageLabel(candidate.current_stage)}
                             </Badge>
                             {isLocalHrLocked(candidate) && candidate.current_stage !== 'SENT_TO_HO' && (
@@ -505,60 +609,42 @@ export default function CandidatesList() {
                             <Badge variant="destructive">Rejected</Badge>
                           ) : candidate.offer_status === 'SENT' ? (
                             <Badge variant="warning">Pending</Badge>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">-</span>
-                          )}
+                          ) : null}
                         </td>
                         <td className="text-[13.5px] text-text-secondary font-medium">
                           {formatBranchName(candidate.branch_location) || '-'}
                         </td>
-                        <td className="hidden max-w-48 md:table-cell">
-                          <div className="flex max-w-48 flex-col gap-0.5">
-                            <span
-                              className="truncate text-[13px] font-semibold text-text-primary"
-                              title={workState.next_action}
-                            >
-                              {workState.next_action}
-                            </span>
-                            <span
-                              className="truncate text-xs text-muted-foreground"
-                              title={workState.blockers.length > 0 ? `Blocked: ${workState.blockers.join(', ')}` : undefined}
-                            >
-                              {workState.days_in_stage}d in stage
-                              {workState.blockers.length > 0 ? ` · Blocked: ${workState.blockers.join(', ')}` : ''}
-                            </span>
-                          </div>
+                        <td
+                          className="text-[13.5px] text-text-secondary font-medium"
+                          title={candidate.source_reference || undefined}
+                        >
+                          {formatSource(candidate.source)}
                         </td>
                         <td className="text-[13px] text-muted-foreground font-medium">
                           {formatDateDmy(candidate.created_at)}
                         </td>
-                        <td className="w-24 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <span className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center">
-                              <ResumeButton
-                                candidateId={candidate.id}
-                                candidateName={candidate.full_name}
-                                hasResume={candidate.has_resume}
-                                variant="icon"
-                                allowReplace={!isLocalHrLocked(candidate)}
-                                onClick={(e) => e.stopPropagation()}
-                              />
-                            </span>
-                            {isOnHold && !isLocalHrLocked(candidate) && (
-                              <button
-                                type="button"
-                                className="p-1.5 text-warning hover:text-white hover:bg-warning transition-colors rounded-sm focus:outline-none flex items-center justify-center"
-                                onClick={(e) => handleUnhold(candidate, e)}
-                                disabled={resumingId === candidate.id}
-                                title="Remove from hold"
-                              >
-                                {resumingId === candidate.id ? (
-                                  <LoadingSpinner size="sm" />
-                                ) : (
-                                  <Play className="w-4 h-4 fill-current" strokeWidth={2} />
-                                )}
-                              </button>
+                        <td className={cn('text-center', hasOnHoldWithResume ? 'w-36' : 'w-24')}>
+                          <div
+                            className={cn(
+                              'relative mx-auto flex items-center gap-1.5',
+                              canDelete ? 'w-[62px] justify-between' : 'w-7 justify-center'
                             )}
+                          >
+                            {showUnhold && candidate.has_resume && renderUnholdButton('absolute right-[calc(100%+6px)] top-1/2 -translate-y-1/2')}
+                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center">
+                              {candidate.has_resume ? (
+                                <ResumeButton
+                                  candidateId={candidate.id}
+                                  candidateName={candidate.full_name}
+                                  hasResume={candidate.has_resume}
+                                  variant="icon"
+                                  allowReplace={!isLocalHrLocked(candidate)}
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                              ) : showUnhold ? (
+                                renderUnholdButton()
+                              ) : null}
+                            </span>
                             {canDelete && (
                               <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center">
                                 {!isLocalHrLocked(candidate) && (
@@ -578,7 +664,7 @@ export default function CandidatesList() {
                       </tr>
                     );
                   })}
-                </tbody>
+                </motion.tbody>
               </table>
             </div>
             <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-white text-xs font-medium text-muted-foreground">
@@ -606,38 +692,6 @@ export default function CandidatesList() {
           )}
       </div>
 
-      {/* ── Bulk action bar ── */}
-      {selectedIds.size > 0 && (
-        <div className="fixed bottom-5 left-1/2 z-[var(--z-sticky)] -translate-x-1/2">
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-2.5 shadow-md">
-            <span className="text-sm font-medium tabular-nums text-text-primary">
-              {selectedIds.size} selected
-            </span>
-            <button
-              type="button"
-              onClick={clearSelection}
-              className="text-xs font-medium text-text-secondary underline underline-offset-2 transition-colors hover:text-text-primary"
-            >
-              Clear
-            </button>
-
-            <div className="h-4 w-px bg-border" />
-
-            {canDelete && (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setShowBulkDeleteConfirm(true)}
-                className="gap-2"
-              >
-                <Trash className="w-3.5 h-3.5" />
-                Delete {selectedIds.size > 1 ? `${selectedIds.size} candidates` : 'candidate'}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* ── Single delete modal ── */}
       <Modal
         isOpen={!!candidateToDelete}
@@ -655,28 +709,6 @@ export default function CandidatesList() {
             </Button>
             <Button variant="danger" onClick={handleDeleteCandidate} isLoading={isDeleting}>
               Delete Candidate
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* ── Bulk delete confirmation modal ── */}
-      <Modal
-        isOpen={showBulkDeleteConfirm}
-        onClose={() => !isBulkDeleting && setShowBulkDeleteConfirm(false)}
-        title={`Delete ${selectedIds.size} candidate${selectedIds.size > 1 ? 's' : ''}?`}
-        size="sm"
-      >
-        <div className="p-6 space-y-4">
-          <p className="text-sm text-text-secondary">
-            This permanently deletes <strong>{selectedIds.size}</strong> candidate record{selectedIds.size > 1 ? 's' : ''}, resumes, activity history, and stage history. This cannot be undone. Use this only when the record must be removed rather than archived.
-          </p>
-          <div className="flex justify-end gap-3 pt-4 border-t border-border/40">
-            <Button variant="ghost" onClick={() => setShowBulkDeleteConfirm(false)} disabled={isBulkDeleting}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={handleBulkDelete} isLoading={isBulkDeleting}>
-              Delete {selectedIds.size} {selectedIds.size > 1 ? 'Candidates' : 'Candidate'}
             </Button>
           </div>
         </div>

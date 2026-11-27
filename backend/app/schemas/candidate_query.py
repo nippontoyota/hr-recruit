@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from fastapi import Query
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from app.models.enums import PipelineStage
 
@@ -102,3 +104,49 @@ class CandidateListQuery(BaseModel):
         if exact:
             return exact, exact + timedelta(days=1)
         return after, before + timedelta(days=1) if before else None
+
+
+def get_candidate_list_query(
+    search: str | None = Query(default=None, max_length=120),
+    stage: list[PipelineStage] = Query(default=[]),
+    offer_status: list[str] = Query(default=[]),
+    branch: list[str] = Query(default=[]),
+    source: list[str] = Query(default=[]),
+    position: str | None = Query(default=None, max_length=255),
+    queue: str | None = Query(default=None, max_length=50),
+    next_action: list[str] = Query(default=[]),
+    created_date: str | None = Query(default=None),
+    created_before: str | None = Query(default=None),
+    created_after: str | None = Query(default=None),
+    sent_date: str | None = Query(default=None),
+    sent_before: str | None = Query(default=None),
+    sent_after: str | None = Query(default=None),
+    sort_by: CandidateSortField = Query(default=CandidateSortField.DATE_ADDED),
+    sort_direction: SortDirection = Query(default=SortDirection.DESC),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> CandidateListQuery:
+    """Bind list query parameters explicitly as Query params so FastAPI never treats list fields as body."""
+    try:
+        return CandidateListQuery(
+            search=search,
+            stage=stage,
+            offer_status=offer_status,
+            branch=branch,
+            source=source,
+            position=position,
+            queue=queue,
+            next_action=next_action,
+            created_date=created_date,
+            created_before=created_before,
+            created_after=created_after,
+            sent_date=sent_date,
+            sent_before=sent_before,
+            sent_after=sent_after,
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+            page=page,
+            limit=limit,
+        )
+    except ValidationError as exc:
+        raise RequestValidationError(exc.errors()) from exc

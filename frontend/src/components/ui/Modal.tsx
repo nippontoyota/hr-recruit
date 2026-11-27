@@ -12,10 +12,11 @@ interface ModalProps {
   description?: string;
   size?: 'sm' | 'md' | 'lg' | 'full';
   hideCloseButton?: boolean;
+  bodyClassName?: string;
   children: React.ReactNode;
 }
 
-export const Modal = ({ isOpen, onClose, title, description, size = 'full', hideCloseButton = false, children }: ModalProps) => {
+export const Modal = ({ isOpen, onClose, title, description, size = 'full', hideCloseButton = false, bodyClassName, children }: ModalProps) => {
   const reduceMotion = useReducedMotion();
 
   return (
@@ -96,7 +97,7 @@ export const Modal = ({ isOpen, onClose, title, description, size = 'full', hide
                 </div>
 
                 {/* Body */}
-                <div className="relative flex-1 bg-background overflow-y-auto custom-scrollbar">
+                <div className={cn("relative flex-1 min-h-0 bg-background overflow-y-auto custom-scrollbar", bodyClassName)}>
                   {children}
                 </div>
               </motion.div>

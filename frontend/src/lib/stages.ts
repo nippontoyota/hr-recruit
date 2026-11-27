@@ -27,6 +27,36 @@ export function getStageBadgeVariant(stage: PipelineStage | string): BadgeProps[
   return 'secondary';
 }
 
+const STAGE_PILL_CLASSES: Record<string, string> = {
+  CALL_LETTER: 'border-slate-200 bg-slate-100 text-slate-700 font-semibold',
+  CANDIDATE_FORM: 'border-slate-200 bg-slate-100 text-slate-700 font-semibold',
+  SCREENING: 'border-slate-200 bg-slate-100 text-slate-700 font-semibold',
+  INTERVIEWS: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  BRANCH_INTERVIEW: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  BRANCH_EVALUATION: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  HR_INTERVIEW: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  DEPARTMENT_INTERVIEW: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  HO_INTERVIEWS: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  HO_HR_INTERVIEW: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  HO_DEPT_INTERVIEW: 'border-indigo-200/80 bg-indigo-50 text-indigo-700 font-semibold',
+  TEST: 'border-cyan-200/80 bg-cyan-50 text-cyan-700 font-semibold',
+  BACKGROUND_VERIFICATION: 'border-teal-200/80 bg-teal-50 text-teal-700 font-semibold',
+  APPLICATION: 'border-sky-200/80 bg-sky-50 text-sky-700 font-semibold',
+  SENT_TO_HO: 'border-blue-200/80 bg-blue-50 text-blue-700 font-semibold',
+  HO_INTERVIEW_INTIMATION: 'border-violet-200/80 bg-violet-50 text-violet-700 font-semibold',
+  CSS: 'border-purple-200/80 bg-purple-50 text-purple-700 font-semibold',
+  SALARY_DETAILS: 'border-orange-200/80 bg-orange-50 text-orange-700 font-semibold',
+  FINAL_APPROVAL: 'border-yellow-200/90 bg-yellow-50 text-yellow-800 font-semibold',
+  OFFER_RESPONSE: 'border-lime-200/90 bg-lime-50 text-lime-800 font-semibold',
+  HIRED: 'border-emerald-200/80 bg-emerald-50 text-emerald-700 font-semibold',
+  ON_HOLD: 'border-amber-200/90 bg-amber-50 text-amber-800 font-semibold',
+  REJECTED: 'border-rose-200/80 bg-rose-50 text-rose-700 font-semibold',
+};
+
+export function getStagePillClass(stage: PipelineStage | string): string {
+  return STAGE_PILL_CLASSES[String(stage)] ?? 'border-slate-200 bg-slate-100 text-slate-700 font-semibold';
+}
+
 export function stageColor(stage: PipelineStage): string {
   switch (stage) {
     case 'HIRED':

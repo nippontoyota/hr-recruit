@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Mail, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Candidate } from '../../types';
 import { resendHeadOfficeForwardingEmail } from '../../api/candidates';
@@ -6,7 +6,6 @@ import { extractError } from '../../lib/utils';
 import { Button } from '../ui';
 import { formatDateTime } from '../../lib/dateTime';
 import { useState } from 'react';
-import { getBrandConfig } from '../../lib/branding';
 
 interface HeadOfficeForwardingEmailStatusProps {
   candidate: Candidate;
@@ -21,7 +20,6 @@ export function HeadOfficeForwardingEmailStatus({ candidate, onUpdate }: HeadOff
   const sentAt = String(raw?.headOfficeForwardingEmailSentAt || '');
   const sentLabel = sentAt ? formatDateTime(sentAt) : '';
   const sent = status === 'SENT';
-  const brand = getBrandConfig(candidate.brand);
 
   const resend = async () => {
     setResending(true);
@@ -38,34 +36,41 @@ export function HeadOfficeForwardingEmailStatus({ candidate, onUpdate }: HeadOff
   };
 
   return (
-    <section className={`mb-6 rounded-xl border p-4 sm:p-5 ${sent ? 'border-success/25 bg-success/5' : 'border-danger/25 bg-danger/5'}`} aria-labelledby="head-office-forwarding-email-title">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <span className={`mt-0.5 rounded-full p-2 ${sent ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'}`}>
-            {sent ? <CheckCircle2 className="h-5 w-5" /> : <AlertCircle className="h-5 w-5" />}
+    <div
+      className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs ${
+        sent ? 'border-emerald-200/80 bg-emerald-50/50 text-emerald-900' : 'border-rose-200 bg-rose-50/60 text-rose-900'
+      }`}
+      aria-labelledby="head-office-forwarding-email-title"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {sent ? (
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+        ) : (
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+        )}
+        <p id="head-office-forwarding-email-title" className="min-w-0">
+          <span className="font-semibold">
+            {sent ? 'Forwarding email sent' : 'Forwarding email not sent'}
           </span>
-          <div>
-            <div className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-text-secondary" />
-              <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Candidate notification</p>
-            </div>
-            <h3 id="head-office-forwarding-email-title" className="mt-1 text-base font-bold text-text-primary">
-              {sent ? 'Head Office forwarding email sent' : 'Head Office forwarding email needs attention'}
-            </h3>
-            <p className="mt-1 text-sm text-text-secondary">
-              {sent
-                ? `The interview update was sent to ${candidate.email || 'the candidate email address'}${sentLabel ? ` on ${sentLabel}` : ''}.`
-                : error || 'The candidate was moved to Head Office, but the email was not sent.'}
-            </p>
-          </div>
-        </div>
-        <Button type="button" variant={sent ? 'secondary' : 'danger'} onClick={() => void resend()} isLoading={resending} disabled={!candidate.email}>
-          <RefreshCw className="mr-2 h-4 w-4" />
-          {sent ? 'Send again' : 'Resend email'}
-        </Button>
+          <span className="text-slate-600">
+            {sent
+              ? ` · ${candidate.email || 'no email'}${sentLabel ? ` (${sentLabel})` : ''}`
+              : ` · ${error || (!candidate.email ? 'Add candidate email first.' : 'Could not send.')}`}
+          </span>
+        </p>
       </div>
-      {!candidate.email && <p className="mt-3 text-xs font-medium text-danger">Add the candidate email address before retrying.</p>}
-      <p className="mt-3 text-[11px] text-text-secondary">Subject: Update Regarding Interview – {brand.name}</p>
-    </section>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => void resend()}
+        isLoading={resending}
+        disabled={!candidate.email}
+        className="h-7 shrink-0 px-2.5 text-xs font-semibold text-slate-700 hover:bg-white/80"
+      >
+        <RefreshCw className="mr-1.5 h-3 w-3" />
+        {sent ? 'Send again' : 'Resend'}
+      </Button>
+    </div>
   );
 }

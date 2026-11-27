@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CheckCircle2, Clock3, MapPin, Send, Video } from 'lucide-react';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Camera,
+  CheckCheck,
+  MoreVertical,
+  Paperclip,
+  Phone,
+  Send,
+  Smile,
+  Video,
+  Wifi,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { Candidate, Evaluation, InterviewMode } from '../../types';
@@ -7,7 +19,13 @@ import { scheduleEvaluation, sendEvaluationWhatsAppInvite } from '../../api/eval
 import { updateCandidateStage } from '../../api/candidates';
 import { Button, Input, Select } from '../ui';
 import { WhatsAppSendChoices } from './WhatsAppSendChoices';
-import { buildHeadOfficeInterviewWhatsAppMessage, openWhatsAppChat } from '../../lib/whatsappTemplate';
+import {
+  NIPPON_HO_MEETING_POINT,
+  buildHeadOfficeInterviewWhatsAppMessage,
+  isWhatsAppUrl,
+  openWhatsAppChat,
+  splitMessageLinks,
+} from '../../lib/whatsappTemplate';
 import { extractError } from '../../lib/utils';
 import { formatDate, formatTime } from '../../lib/dateTime';
 import { useAuth } from '../../auth';
@@ -19,6 +37,40 @@ interface HeadOfficeInvitePanelProps {
   onUpdate: (opts?: { candidate?: boolean }) => void;
   onSent?: () => void;
   isReadOnly?: boolean;
+}
+
+const WHATSAPP_WALLPAPER_SVG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23cbbba4' stroke-width='1.1' stroke-opacity='0.32'%3E%3Ccircle cx='14' cy='14' r='4'/%3E%3Cpath d='M44 10l6 4-4 6-6-4z'/%3E%3Cpath d='M12 46c3-3 7-3 10 0'/%3E%3Ccircle cx='48' cy='46' r='3'/%3E%3Cpath d='M30 28l4 4m0-4l-4 4'/%3E%3C/g%3E%3C/svg%3E")`;
+
+function renderWhatsAppFormatting(text: string) {
+  return splitMessageLinks(text).map((segment, segIdx) => {
+    if (isWhatsAppUrl(segment)) {
+      return (
+        <a
+          key={`url-${segIdx}`}
+          href={segment}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[#027eb5] underline underline-offset-2 break-all hover:text-[#026aa3]"
+        >
+          {segment}
+        </a>
+      );
+    }
+    const parts = segment.split(/\*(.*?)\*/g);
+    return (
+      <span key={`txt-${segIdx}`}>
+        {parts.map((part, index) =>
+          index % 2 === 1 ? (
+            <strong key={index} className="font-semibold text-[#111b21]">
+              {part}
+            </strong>
+          ) : (
+            <span key={index}>{part}</span>
+          )
+        )}
+      </span>
+    );
+  });
 }
 
 function localDateTimeValue(value?: string | null) {
@@ -36,9 +88,10 @@ function toIso(value: string) {
 
 export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent, isReadOnly = false }: HeadOfficeInvitePanelProps) {
   const { user } = useAuth();
+  const defaultOfficeAddress = candidate.brand === 'RIVER' ? 'River Head Office' : NIPPON_HO_MEETING_POINT;
   const [scheduledTime, setScheduledTime] = useState(() => localDateTimeValue(evaluation.scheduled_time));
   const [mode, setMode] = useState<InterviewMode | ''>(evaluation.interview_mode || '');
-  const [location, setLocation] = useState(evaluation.location_or_link || '');
+  const [location, setLocation] = useState(() => evaluation.location_or_link || defaultOfficeAddress);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [whatsAppOpened, setWhatsAppOpened] = useState(false);
@@ -51,8 +104,8 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
   useEffect(() => {
     setScheduledTime(localDateTimeValue(evaluationScheduledTime));
     setMode(evaluationMode || '');
-    setLocation(evaluationLocation || '');
-  }, [evaluation.id, evaluation.updated_at, evaluationScheduledTime, evaluationMode, evaluationLocation]);
+    setLocation(evaluationLocation || defaultOfficeAddress);
+  }, [evaluation.id, evaluation.updated_at, evaluationScheduledTime, evaluationMode, evaluationLocation, defaultOfficeAddress]);
 
   const isValid = Boolean(candidate.phone && scheduledTime && mode && (isOnline || location.trim()));
   const isSaved =
@@ -165,65 +218,213 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
   };
 
   return (
-    <section className="mt-6 overflow-hidden rounded-xl border border-border bg-background shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-surface/40 px-5 py-4">
-        <div>
-          <h3 className="flex items-center gap-2 text-lg font-bold text-foreground">
-            <Send className="h-4 w-4 text-primary" />
-            Head Office interview invitation
-          </h3>
-          <p className="mt-1 text-sm text-muted-foreground">Preview the candidate message, then send it by WhatsApp.</p>
-        </div>
-        {isSaved && isValid && <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1 text-xs font-semibold text-success"><CheckCircle2 className="h-3.5 w-3.5" />Ready to send</span>}
-      </div>
-
-      <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
+    <section className="mt-4 rounded-xl border border-slate-200/80 bg-white p-5">
+      <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-xs font-semibold text-foreground">
-              Interview date and time
-              <Input type="datetime-local" value={scheduledTime} disabled={isReadOnly || saving} onChange={(e) => setScheduledTime(e.target.value)} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <Send className="h-4 w-4 text-primary" />
+              Head Office interview invitation
+            </h3>
+            {isSaved && isValid && (
+              <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                Ready to send
+              </span>
+            )}
+          </div>
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+              <span>Date &amp; time</span>
+              <Input
+                type="datetime-local"
+                value={scheduledTime}
+                disabled={isReadOnly || saving}
+                onChange={(e) => setScheduledTime(e.target.value)}
+                className="h-10 bg-white text-sm"
+              />
             </label>
-            <label className="space-y-1.5 text-xs font-semibold text-foreground">
-              Interview mode
-              <Select value={mode} disabled={isReadOnly || saving} onChange={(e) => setMode(e.target.value as InterviewMode)}>
+            <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
+              <span>Interview mode</span>
+              <Select
+                value={mode}
+                disabled={isReadOnly || saving}
+                onChange={(e) => setMode(e.target.value as InterviewMode)}
+                className="min-h-10 h-10 bg-white text-sm"
+              >
                 <option value="">Select mode</option>
                 <option value="PHYSICAL">Walk-in at Head Office</option>
                 <option value="ONLINE">Online</option>
               </Select>
             </label>
           </div>
+
           {isOnline ? (
-            <div className="rounded-lg border border-info/30 bg-info/5 px-3 py-2.5 text-xs text-info">
-              More details about the online meeting, including the joining link, will be shared with you shortly.
+            <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs font-medium text-sky-800">
+              <Video className="h-4 w-4 shrink-0 text-sky-600" />
+              <span>Joining link will be shared shortly.</span>
             </div>
           ) : (
-            <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-              Head Office location
-              <Input placeholder={`${candidate.brand === 'RIVER' ? 'River' : 'Nippon Toyota'} Head Office`} value={location} disabled={isReadOnly || saving} onChange={(e) => setLocation(e.target.value)} />
-            </label>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="ho-interview-location" className="text-xs font-semibold text-slate-700">
+                  Head Office location
+                </label>
+                {!isReadOnly && location.trim() !== defaultOfficeAddress && (
+                  <button
+                    type="button"
+                    onClick={() => setLocation(defaultOfficeAddress)}
+                    className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                  >
+                    Reset default
+                  </button>
+                )}
+              </div>
+              <Input
+                id="ho-interview-location"
+                placeholder={defaultOfficeAddress}
+                value={location}
+                disabled={isReadOnly || saving}
+                onChange={(e) => setLocation(e.target.value)}
+                className="h-10 bg-white text-sm placeholder:text-slate-400"
+              />
+            </div>
           )}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />{dateLabel}</span>
-            <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />{timeLabel}</span>
-            <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{modeLabel}</span>
-            {mode === 'ONLINE' && <Video className="h-3.5 w-3.5" aria-label="Online interview" />}
-          </div>
-          {!isReadOnly && <Button type="button" onClick={() => void saveSchedule()} isLoading={saving} disabled={!isValid || isSaved}>Save interview schedule</Button>}
-          {!candidate.phone && <p className="text-xs font-medium text-danger" role="alert">Add a candidate phone number before sending.</p>}
-          {!isSaved && isValid && <p className="text-xs font-medium text-warning" role="status">Save the updated schedule before sending.</p>}
+
+          {!isReadOnly && (
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  onClick={() => void saveSchedule()}
+                  isLoading={saving}
+                  disabled={!isValid || isSaved}
+                  className="h-10 px-5 font-semibold"
+                >
+                  {isSaved && isValid ? 'Schedule saved' : 'Save schedule'}
+                </Button>
+                {!candidate.phone && (
+                  <p className="text-xs font-medium text-danger" role="alert">
+                    Candidate phone number missing.
+                  </p>
+                )}
+                {!isSaved && isValid && (
+                  <p className="text-xs font-medium text-amber-700" role="status">
+                    Save schedule before sending.
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t border-slate-100 pt-3 space-y-2 [&>div]:sm:justify-start">
+                <WhatsAppSendChoices
+                  onDoubleTick={() => void sendViaDoubleTick()}
+                  onOpenWhatsApp={openDirectWhatsApp}
+                  doubleTickLoading={sending || confirmingWhatsApp}
+                  disabled={!isValid || !isSaved}
+                  openWhatsAppDisabled={!candidate.phone}
+                />
+                {whatsAppOpened && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full sm:w-auto"
+                    onClick={() => void confirmWhatsAppSent()}
+                    isLoading={confirmingWhatsApp}
+                  >
+                    I sent this on WhatsApp
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="overflow-hidden rounded-[22px] border-[5px] border-[#18181b] bg-[#efeae2] shadow-[0_12px_28px_rgba(17,24,39,0.16)]">
-          <div className="flex h-12 items-center gap-2 bg-[#075E54] px-3 text-white">
-            <div className="h-7 w-7 overflow-hidden rounded-full bg-white"><img src={candidate.brand === 'RIVER' ? riverLogo : toyotaHrProfile} alt="" className="h-full w-full object-cover" /></div>
-            <div><p className="text-xs font-semibold leading-tight">{candidate.brand === 'RIVER' ? 'River HR' : 'Nippon Toyota HR'}</p><p className="text-[10px] text-white/80">Official Business Account</p></div>
+        {/* Realistic smartphone WhatsApp preview (authentic ~2:1 aspect ratio, scrollable chat) */}
+        <div className="mx-auto w-full max-w-[272px]">
+          <div className="relative flex h-[545px] w-full flex-col overflow-hidden rounded-[40px] border-[6px] border-[#18181b] bg-[#18181b] shadow-[0_24px_48px_-12px_rgba(15,23,42,0.38),0_0_0_1px_rgba(255,255,255,0.14)_inset]">
+            <div className="relative flex flex-1 flex-col overflow-hidden rounded-[34px] bg-[#efeae2]">
+              {/* Top Dynamic Island + iOS status bar */}
+              <div className="relative z-20 flex h-8 shrink-0 select-none items-center justify-between bg-[#075E54] px-5 pt-1.5 text-[10px] font-semibold text-white/95">
+                <span className="tabular-nums">9:41</span>
+                <div className="absolute left-1/2 top-2 h-[14px] w-[74px] -translate-x-1/2 rounded-full bg-[#111315] shadow-inner" />
+                <div className="flex items-center gap-1.5">
+                  <Wifi className="h-3 w-3" />
+                  <div className="flex h-2.5 w-4 items-center rounded-[3px] border border-white/80 p-[1px]">
+                    <div className="h-full w-3 rounded-[1px] bg-white" />
+                  </div>
+                </div>
+              </div>
+
+              {/* WhatsApp Business Header */}
+              <div className="relative z-10 flex h-12 shrink-0 select-none items-center justify-between bg-[#075E54] px-2.5 text-white shadow-sm">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <ArrowLeft className="h-4 w-4 shrink-0 opacity-95" aria-hidden="true" />
+                  <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-white/25">
+                    <img
+                      src={candidate.brand === 'RIVER' ? riverLogo : toyotaHrProfile}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 ml-0.5">
+                    <p className="flex items-center gap-1 truncate text-[12px] font-semibold leading-tight">
+                      <span className="truncate">{candidate.brand === 'RIVER' ? 'River HR' : 'Nippon Toyota HR'}</span>
+                      <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#34B7F1]" aria-hidden="true" />
+                    </p>
+                    <p className="text-[10px] leading-tight text-white/80">Official Business Account</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 pr-1 text-white/95">
+                  <Video className="h-4 w-4" aria-hidden="true" />
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                </div>
+              </div>
+
+              {/* Scrollable Chat Wallpaper Body */}
+              <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#efeae2]">
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{ backgroundImage: WHATSAPP_WALLPAPER_SVG }}
+                />
+
+                <div className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-2.5 space-y-2 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-black/15 [&::-webkit-scrollbar-track]:bg-transparent">
+                  <div className="mx-auto w-fit select-none rounded-lg bg-[#e1f2fb] px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-[#54656f] shadow-2xs">
+                    Today
+                  </div>
+
+                  <div className="relative ml-1.5 max-w-[92%] rounded-xl rounded-tl-none bg-white px-2.5 py-2 text-[11px] leading-[1.4] text-[#111b21] shadow-[0_1px_1px_rgba(11,20,26,0.12)]">
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[7px] top-0 h-0 w-0 border-r-[8px] border-t-[9px] border-r-white border-t-transparent"
+                    />
+                    <div className="whitespace-pre-wrap break-words pb-3.5">
+                      {renderWhatsAppFormatting(message)}
+                    </div>
+                    <div className="absolute bottom-1 right-2 flex select-none items-center gap-0.5">
+                      <span className="text-[9px] text-[#667781] tabular-nums">{formatTime(new Date())}</span>
+                      <CheckCheck className="h-3.5 w-3.5 text-[#34B7F1]" strokeWidth={2.2} aria-hidden="true" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* WhatsApp Input Bar + Home Indicator */}
+                <div className="relative z-10 shrink-0 select-none px-2 pb-1.5 pt-1">
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex h-8 flex-1 items-center gap-1.5 rounded-full bg-white px-2.5 shadow-xs">
+                      <Smile className="h-4 w-4 shrink-0 text-[#8696a0]" />
+                      <span className="flex-1 text-[11px] text-[#8696a0]">Message</span>
+                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-[#8696a0]" />
+                      <Camera className="h-4 w-4 shrink-0 text-[#8696a0]" />
+                    </div>
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white shadow-xs">
+                      <Send className="h-3.5 w-3.5" fill="currentColor" strokeWidth={0} />
+                    </div>
+                  </div>
+                  <div className="mx-auto mt-1.5 h-1 w-24 rounded-full bg-slate-900/25" />
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="min-h-[240px] bg-[#efeae2] p-3">
-            <div className="mx-auto mb-3 w-fit rounded-md bg-[#E1F3FB] px-2.5 py-1 text-[10px] font-medium uppercase tracking-wide text-[#55656E]">Today</div>
-            <div className="whitespace-pre-wrap break-words rounded-xl rounded-tl-sm bg-white px-3 py-2.5 text-[12px] leading-[1.35] text-[#111b21] shadow-sm">{message}</div>
-          </div>
-          {!isReadOnly && <div className="border-t border-border bg-background p-3 space-y-2"><WhatsAppSendChoices onDoubleTick={() => void sendViaDoubleTick()} onOpenWhatsApp={openDirectWhatsApp} doubleTickLoading={sending || confirmingWhatsApp} disabled={!isValid || !isSaved} openWhatsAppDisabled={!candidate.phone} stacked />{whatsAppOpened && <Button type="button" variant="secondary" className="w-full" onClick={() => void confirmWhatsAppSent()} isLoading={confirmingWhatsApp}>I sent this on WhatsApp</Button>}</div>}
         </div>
       </div>
     </section>

@@ -7,6 +7,22 @@ import { Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { extractError } from '../lib/utils';
 
+function resolvePostLoginRoute(role: string | undefined, from: string): string {
+  const hasExplicitFrom = Boolean(from && from !== '/' && from !== '/login');
+  const destination = hasExplicitFrom
+    ? from
+    : (role === 'ADMIN' ? '/admin/dashboard' : '/candidates');
+  const isCandidateProfileDeepLink = /^\/candidates\/[^/]+$/.test(destination);
+
+  if (role === 'ADMIN' && !destination.startsWith('/admin') && !destination.startsWith('/demo-admin') && !isCandidateProfileDeepLink) {
+    return '/admin/dashboard';
+  }
+  if (role !== 'ADMIN' && (destination.startsWith('/admin') || destination.startsWith('/demo-admin'))) {
+    return '/candidates';
+  }
+  return destination;
+}
+
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,11 +38,7 @@ export default function Login() {
   // If already authenticated, redirect straight to the destination
   useEffect(() => {
     if (user && !isLoading) {
-      const destination = (from && from !== '/' && from !== '/login')
-        ? from
-        : (user.role === 'ADMIN' ? '/admin/dashboard' : '/candidates');
-      const target = (user.role !== 'ADMIN' && destination.startsWith('/admin')) ? '/candidates' : destination;
-      navigate(target, { replace: true });
+      navigate(resolvePostLoginRoute(user.role, from), { replace: true });
     }
   }, [user, isLoading, navigate, from]);
 
@@ -48,14 +60,7 @@ export default function Login() {
     setIsSubmitting(true);
     try {
       const loggedInUser = await login(trimmedEmail, password);
-
-      const destination = (from && from !== '/' && from !== '/login')
-        ? from
-        : (loggedInUser.role === 'ADMIN' ? '/admin/dashboard' : '/candidates');
-
-      const targetPath = (loggedInUser.role !== 'ADMIN' && destination.startsWith('/admin'))
-        ? '/candidates'
-        : destination;
+      const targetPath = resolvePostLoginRoute(loggedInUser.role, from);
 
       toast.success(`Signed in as ${loggedInUser.full_name || loggedInUser.email}`, {
         id: 'auth-status',

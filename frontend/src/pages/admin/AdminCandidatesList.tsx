@@ -5,7 +5,7 @@ import { useCandidatesList } from '../../hooks/api/useCandidates';
 import { getAdminDashboardStats, type AdminDashboardStats } from '../../api/admin';
 import { LoadingSpinner, Badge } from '../../components/ui';
 import { Search, ChevronLeft, Building2, MapPin, Calendar, ExternalLink } from 'lucide-react';
-import { getStageBadgeVariant, stageLabel } from '../../lib/stages';
+import { getStagePillClass, stageLabel } from '../../lib/stages';
 import { ALL_PIPELINE_STAGES } from '../../types';
 import { formatDate as formatRecruitmentDate } from '../../lib/dateTime';
 import { formatBranchName } from '../../lib/branding';
@@ -177,7 +177,7 @@ export default function AdminCandidatesList() {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <Badge variant={getStageBadgeVariant(candidate.current_stage)}>
+                      <Badge variant="outline" className={getStagePillClass(candidate.current_stage)}>
                         {stageLabel(candidate.current_stage)}
                       </Badge>
                     </td>

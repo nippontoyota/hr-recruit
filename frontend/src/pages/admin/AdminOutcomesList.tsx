@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { useCandidatesList } from '../../hooks/api/useCandidates';
 import { LoadingSpinner, Badge } from '../../components/ui';
 import { Search, Building2, MapPin, CheckCircle, XCircle, ExternalLink, CalendarDays } from 'lucide-react';
-import { getStageBadgeVariant, stageLabel } from '../../lib/stages';
+import { getStagePillClass, stageLabel } from '../../lib/stages';
 import { formatDate } from '../../lib/dateTime';
 import type { PipelineStage } from '../../types';
 import { formatBranchName } from '../../lib/branding';
@@ -192,7 +192,7 @@ export default function AdminOutcomesList() {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <Badge variant={getStageBadgeVariant(candidate.current_stage)}>
+                      <Badge variant="outline" className={getStagePillClass(candidate.current_stage)}>
                         {stageLabel(candidate.current_stage)}
                       </Badge>
                     </td>

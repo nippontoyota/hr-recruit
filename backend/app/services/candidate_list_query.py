@@ -185,11 +185,29 @@ def _next_action_expression():
     )
 
 
+_STAGE_FILTER_ALIASES: dict[PipelineStage, tuple[PipelineStage, ...]] = {
+    PipelineStage.CALL_LETTER: (PipelineStage.CALL_LETTER, PipelineStage.CANDIDATE_FORM),
+    PipelineStage.CANDIDATE_FORM: (PipelineStage.CALL_LETTER, PipelineStage.CANDIDATE_FORM),
+    PipelineStage.INTERVIEWS: (PipelineStage.INTERVIEWS, PipelineStage.BRANCH_INTERVIEW),
+    PipelineStage.BRANCH_INTERVIEW: (PipelineStage.INTERVIEWS, PipelineStage.BRANCH_INTERVIEW),
+    PipelineStage.HO_INTERVIEWS: (
+        PipelineStage.HO_INTERVIEWS,
+        PipelineStage.HO_HR_INTERVIEW,
+        PipelineStage.HO_DEPT_INTERVIEW,
+    ),
+}
+
+
 def build_candidate_list_query(user: User, query: CandidateListQuery) -> Select:
     statement = select(Candidate).where(_role_predicate(user))
 
     if query.stage:
-        statement = statement.where(Candidate.current_stage.in_(query.stage))
+        expanded_stages = {
+            alias
+            for stage in query.stage
+            for alias in _STAGE_FILTER_ALIASES.get(stage, (stage,))
+        }
+        statement = statement.where(Candidate.current_stage.in_(expanded_stages))
     if query.offer_status:
         statement = statement.where(Candidate.offer_status.in_(query.offer_status))
     if query.branch:

@@ -4,7 +4,7 @@ import { useCandidatesList } from '../../hooks/api/useCandidates';
 import { getBottlenecks } from '../../api/admin';
 import { LoadingSpinner, Badge } from '../../components/ui';
 import { Search, ChevronLeft, Building2, MapPin, Clock, AlertTriangle, ExternalLink } from 'lucide-react';
-import { getStageBadgeVariant, stageLabel } from '../../lib/stages';
+import { getStagePillClass, stageLabel } from '../../lib/stages';
 import type { PipelineStage } from '../../types';
 import { motion } from 'framer-motion';
 import { formatBranchName } from '../../lib/branding';
@@ -177,7 +177,7 @@ export default function AdminBottlenecksList() {
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <Badge variant={getStageBadgeVariant(candidate.current_stage)}>
+                        <Badge variant="outline" className={getStagePillClass(candidate.current_stage)}>
                           {stageLabel(candidate.current_stage)}
                         </Badge>
                       </td>
