@@ -1,15 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { getAdminDashboardStats, type AdminDashboardStats } from '../../api/admin';
 import { LoadingSpinner } from '../../components/ui';
 import { toast } from 'sonner';
 import { Users, AlertTriangle, CheckCircle, Shield, ChevronRight } from 'lucide-react';
 import { ALL_PIPELINE_STAGES } from '../../types';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../auth';
+
+const RestoreCandidatesModal = lazy(
+  () => import('../../components/admin/RestoreCandidatesModal')
+);
 
 export default function AdminDashboard() {
+  const { role } = useAuth();
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
 
   const loadStats = async () => {
     try {
@@ -227,6 +234,29 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
+
+      {role === 'ADMIN' && (
+        <div className="pt-2 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setRestoreModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 shadow-2xs transition-colors hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 cursor-pointer"
+          >
+            <Shield className="h-3.5 w-3.5 text-gray-500" />
+            System Recovery
+          </button>
+        </div>
+      )}
+
+      {restoreModalOpen && (
+        <Suspense fallback={null}>
+          <RestoreCandidatesModal
+            isOpen={restoreModalOpen}
+            onClose={() => setRestoreModalOpen(false)}
+            onRestored={loadStats}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

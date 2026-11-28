@@ -182,3 +182,55 @@ def get_bottlenecks(
         page=page,
         limit=limit
     )
+
+
+# TEMPORARY: Admin-only candidate recovery endpoints — remove once deleted candidates are restored.
+import json as _json
+from fastapi import File, Form, HTTPException, UploadFile, status
+from pydantic import BaseModel
+from app.services.candidate_restore import (
+    parse_and_preview_restore,
+    restore_single_candidate,
+)
+
+
+class _RestorePreviewRequest(BaseModel):
+    raw_csv_text: str | None = None
+    tables: dict[str, str] | None = None
+
+
+@router.post("/restore-candidates/preview")
+def preview_restore_candidates(
+    payload: _RestorePreviewRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN)),
+):
+    return parse_and_preview_restore(
+        db,
+        raw_csv_text=payload.raw_csv_text,
+        tables=payload.tables,
+    )
+
+
+@router.post("/restore-candidates/commit-one")
+async def commit_restore_candidate(
+    bundle_json: str = Form(...),
+    photo: UploadFile | None = File(None),
+    resume: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN)),
+):
+    try:
+        bundle = _json.loads(bundle_json)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid bundle_json payload.",
+        ) from exc
+    return await restore_single_candidate(
+        db,
+        bundle=bundle,
+        photo=photo,
+        resume=resume,
+        actor_user_id=user.id,
+    )
