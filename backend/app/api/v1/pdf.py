@@ -174,22 +174,29 @@ def generate_offer_letter_pdf(payload: dict) -> bytearray:
     brand = normalize_brand(payload.get("brand") or (payload.get("candidate") or {}).get("brand"))
     brand_name = "River" if brand == RIVER else "Nippon Toyota"
     company_name = "River Mobility" if brand == RIVER else "NIPPON MOTOR CORPORATION PVT LTD."
+    is_revised = bool(payload.get("revised"))
 
     pdf = ToyotaPDF(brand=brand)
     pdf.add_page()
     pdf.set_text_color(0, 0, 0)
 
+    if is_revised:
+        _write(pdf, "REVISED OFFER OF APPOINTMENT", size=12, bold=True, h=7)
+        pdf.ln(2)
+
     _write_parts(pdf, [("Dear Mr. ", False), (name, True)])
     pdf.ln(2)
     _write(pdf, f"Greetings from Team {brand_name}.!!!", h=7)
     pdf.ln(3)
+    offer_lead = (
+        "With reference to your application, subsequent interviews, and revised offer discussion, we are pleased to extend this revised offer for the position "
+        if is_revised
+        else "With reference to your application and subsequent interviews, we are pleased to offer you the position "
+    )
     _write_parts(
         pdf,
         [
-            (
-                "With reference to your application and subsequent interviews, we are pleased to offer you the position ",
-                False,
-            ),
+            (offer_lead, False),
             (role, True),
             (
                 " in our organization. As discussed we are offering you a total Monthly package of "

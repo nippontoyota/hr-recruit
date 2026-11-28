@@ -38,7 +38,11 @@ export async function listOpenings(force = false): Promise<JobOpening[]> {
   let result: JobOpening[] = [];
   if (Array.isArray(res.data)) result = res.data as JobOpening[];
   else if (res.data && Array.isArray(res.data.data)) result = res.data.data as JobOpening[];
-  openingsCache = { data: result, cachedAt: now };
+  if (result.length > 0) {
+    openingsCache = { data: result, cachedAt: now };
+  } else {
+    openingsCache = null;
+  }
   return result;
 }
 

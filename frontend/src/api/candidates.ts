@@ -358,7 +358,38 @@ export const completeBackgroundVerification = async (candidateId: string): Promi
   return response.data;
 };
 
-export const sendOfferLetter = async (candidateId: string, fields?: Record<string, string>): Promise<Candidate> => {
+export interface SalaryDataUpdatePayload {
+  designation?: string;
+  department?: string;
+  level?: string;
+  branch?: string;
+  proposed_doj?: string;
+  basic_da: number;
+  hra?: number;
+  travel?: number;
+  hostel?: number;
+  children_education?: number;
+  conveyance?: number;
+  mobile?: number;
+  branch_allowance?: number;
+  fixed_incentive?: number;
+  incentive_remarks?: string;
+}
+
+export const updateSalaryData = async (
+  candidateId: string,
+  payload: SalaryDataUpdatePayload,
+): Promise<Candidate> => {
+  invalidateCandidateCache(candidateId);
+  const response = await request('PATCH', `/candidates/${candidateId}/salary-data`, payload);
+  return response.data;
+};
+
+export const sendOfferLetter = async (
+  candidateId: string,
+  fields?: Record<string, string | boolean>,
+): Promise<Candidate> => {
+  invalidateCandidateCache(candidateId);
   const response = await request('POST', `/candidates/${candidateId}/offer-letter/send`, fields || {});
   return response.data;
 };

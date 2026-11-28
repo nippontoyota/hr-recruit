@@ -10,13 +10,14 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 from app.core.database import get_db
 from app.core.deps import require_roles
 from app.core.access import get_candidate_for_user
 from app.core.offer_gate import offer_blockers
+from app.core.salary_sheet import fold_key, validate_package
 from app.core.offer_cc import head_office_forwarding_cc_emails, offer_cc_emails
 from app.core.branding import brand_is_river, brand_label, brand_setting
 from app.services.stage_emails import send_on_hold_email, send_rejection_email
@@ -682,6 +683,25 @@ class SendOfferLetterRequest(BaseModel):
     others: str | None = None
     gross_salary: str | None = None
     joining_date: str | None = None
+    revised: bool = False
+
+
+class UpdateSalaryDataRequest(BaseModel):
+    designation: str | None = None
+    department: str | None = None
+    level: str | None = None
+    branch: str | None = None
+    proposed_doj: str | None = None
+    basic_da: float = Field(ge=0)
+    hra: float = Field(default=0, ge=0)
+    travel: float = Field(default=0, ge=0)
+    hostel: float = Field(default=0, ge=0)
+    children_education: float = Field(default=0, ge=0)
+    conveyance: float = Field(default=0, ge=0)
+    mobile: float = Field(default=0, ge=0)
+    branch_allowance: float = Field(default=0, ge=0)
+    fixed_incentive: float = Field(default=0, ge=0)
+    incentive_remarks: str | None = None
 
 
 class OfferResponseRequest(BaseModel):
@@ -956,11 +976,27 @@ def send_offer_letter(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR)),
 ):
-    row = get_candidate_for_user(db, id, user)
+    row = get_candidate_for_user(db, id, user, write=True)
+    is_revised = bool(body.revised)
+    if row.current_stage == PipelineStage.HIRED:
+        raise HTTPException(
+            status_code=400,
+            detail="Offer cannot be sent after the candidate is hired.",
+        )
+    if is_revised:
+        prior_status = str(getattr(row, "offer_status", "") or "").upper()
+        prior_issued = bool(row.profile and (row.profile.raw_data or {}).get("offerLetterIssued"))
+        if prior_status not in {"SENT", "ACCEPTED", "DECLINED"} and not prior_issued:
+            raise HTTPException(
+                status_code=400,
+                detail="Send the initial offer letter before sending a revised offer letter.",
+            )
+
     missing = offer_blockers(
         row,
         has_resume=id in resume_candidate_ids(db, [id]),
         db=db,
+        allow_revised=is_revised,
     )
     if missing:
         raise HTTPException(
@@ -968,7 +1004,7 @@ def send_offer_letter(
             detail=f"Offer cannot be sent yet. Missing: {', '.join(missing)}",
         )
         
-    fields = body.model_dump(exclude_none=True)
+    fields = body.model_dump(exclude_none=True, exclude={"revised"})
     payload = {
         "candidate": {
             "full_name": row.full_name,
@@ -978,6 +1014,7 @@ def send_offer_letter(
             "salary_data": row.salary_data,
             "brand": row.brand,
         },
+        "revised": is_revised,
         **fields,
     }
     pdf_bytes = generate_offer_letter_pdf(payload)
@@ -988,13 +1025,32 @@ def send_offer_letter(
     cc_emails = offer_cc_emails(db, row)
         
     # Send Email
-    subject = f"Offer of Employment - {position_label} at {brand_name}"
+    subject = (
+        f"Revised Offer of Employment - {position_label} at {brand_name}"
+        if is_revised
+        else f"Offer of Employment - {position_label} at {brand_name}"
+    )
+    lead_paragraph = (
+        f"Please find attached your revised official offer letter for the position of <strong>{position_label}</strong> at {brand_name} (superseding our earlier offer letter)."
+        if is_revised
+        else f"We are delighted to offer you the position of <strong>{position_label}</strong> at {brand_name}."
+    )
+    closing_paragraph = (
+        "Please review the revised terms attached in the PDF."
+        if is_revised
+        else "Please find your official offer letter attached as a PDF."
+    )
+    pdf_filename = (
+        f"RevisedOfferLetter_{brand_name.replace(' ', '')}.pdf"
+        if is_revised
+        else f"OfferLetter_{brand_name.replace(' ', '')}.pdf"
+    )
     body_html = f"""
     <html>
         <body>
             <p>Dear {offer['candidate_name'] or row.full_name},</p>
-            <p>We are delighted to offer you the position of <strong>{position_label}</strong> at {brand_name}.</p>
-            <p>Please find your official offer letter attached as a PDF.</p>
+            <p>{lead_paragraph}</p>
+            <p>{closing_paragraph}</p>
             <p>We look forward to welcoming you to the team!</p>
             <br/>
             <p>Best regards,<br/>Human Resources<br/>{brand_name}</p>
@@ -1008,7 +1064,7 @@ def send_offer_letter(
             subject=subject,
             body_html=body_html,
             pdf_bytes=bytes(pdf_bytes),
-            pdf_filename=f"OfferLetter_{brand_name.replace(' ', '')}.pdf",
+            pdf_filename=pdf_filename,
             cc_emails=cc_emails,
             from_name=f"{brand_name} HR",
         )
@@ -1022,7 +1078,11 @@ def send_offer_letter(
         direction=CommunicationDirection.OUTGOING,
         status=CommunicationStatus.SENT,
         subject=subject,
-        content_preview="Sent Offer Letter Email with PDF Attachment.",
+        content_preview=(
+            "Sent Revised Offer Letter Email with PDF Attachment."
+            if is_revised
+            else "Sent Offer Letter Email with PDF Attachment."
+        ),
         created_by=user.id
     )
     db.add(comm)
@@ -1031,8 +1091,12 @@ def send_offer_letter(
     log = ActivityLog(
         candidate_id=id,
         activity_type=ActivityType.EMAIL,
-        title="Sent Offer Letter",
-        description="Generated and sent offer letter PDF via email.",
+        title="Sent Revised Offer Letter" if is_revised else "Sent Offer Letter",
+        description=(
+            "Generated and sent revised offer letter PDF via email."
+            if is_revised
+            else "Generated and sent offer letter PDF via email."
+        ),
         created_by_user_id=user.id
     )
     db.add(log)
@@ -1057,6 +1121,7 @@ def send_offer_letter(
         row.profile = CandidateProfile(candidate_id=row.id)
         db.add(row.profile)
     existing_raw = dict(row.profile.raw_data or {})
+    now_iso = datetime.now(timezone.utc).isoformat()
     existing_raw["offerLetterIssued"] = True
     existing_raw["offerCommMessage"] = True
     existing_raw["offerWhatsAppStatus"] = offer_whatsapp_status
@@ -1064,13 +1129,190 @@ def send_offer_letter(
         existing_raw["offerWhatsAppError"] = offer_whatsapp_error
     else:
         existing_raw.pop("offerWhatsAppError", None)
-        existing_raw["offerWhatsAppSentAt"] = datetime.now(timezone.utc).isoformat()
+        existing_raw["offerWhatsAppSentAt"] = now_iso
         existing_raw["offerWhatsAppSentBy"] = str(user.id)
-    existing_raw["offerLetterSentAt"] = datetime.now(timezone.utc).isoformat()
+    existing_raw["offerLetterSentAt"] = now_iso
+    if is_revised:
+        try:
+            prev_count = int(existing_raw.get("offerRevisionCount") or 0)
+        except (TypeError, ValueError):
+            prev_count = 0
+        existing_raw["offerRevisionCount"] = prev_count + 1
+        existing_raw["revisedOfferLetterSentAt"] = now_iso
     if offer.get("joining_date"):
         existing_raw["dateOfJoining"] = offer["joining_date"]
     row.profile.raw_data = existing_raw
 
+    db.commit()
+    db.refresh(row)
+    return to_candidate_out(row, id in resume_candidate_ids(db, [id]), viewer=user)
+
+
+def _clean_num(val: float) -> int | float:
+    return int(val) if float(val).is_integer() else round(val, 2)
+
+
+_SALARY_OVERWRITE_FOLDED_KEYS = frozenset({
+    "basic da",
+    "hra",
+    "travel",
+    "hostel",
+    "children education",
+    "total salary",
+    "conveyance",
+    "conveyance allowance",
+    "conveyance performance allowance",
+    "conveyance and perf allowance",
+    "mobile",
+    "mobile allowance",
+    "branch allowance",
+    "total allowance",
+    "total salary allowance",
+    "fixed incentive",
+    "total incentive",
+    "others",
+    "other",
+    "gross salary",
+    "pf employee",
+    "esi employee",
+    "total",
+    "total deductions",
+    "total monthly take home after deduction",
+    "take home",
+    "pf employer",
+    "esi employer",
+    "bonus monthly",
+    "bonus yearly",
+    "gratuity monthly",
+    "gratuity yearly",
+    "monthly ctc",
+    "yearly ctc",
+    "designation",
+    "department",
+    "level",
+    "branch",
+    "proposed doj",
+    "proposed date of joining",
+    "joining date",
+    "incentive remarks",
+    "incentive ramarks",
+})
+
+
+@router.patch("/{id}/salary-data", response_model=CandidateOut)
+def update_salary_data(
+    id: UUID,
+    body: UpdateSalaryDataRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR)),
+):
+    row = get_candidate_for_user(db, id, user, write=True)
+    if row.current_stage == PipelineStage.REJECTED:
+        raise HTTPException(status_code=400, detail="Cannot edit salary sheet for a rejected candidate.")
+    if row.current_stage == PipelineStage.HIRED:
+        raise HTTPException(status_code=400, detail="Cannot edit salary sheet after candidate is hired.")
+
+    existing = dict(row.salary_data or {})
+    cleaned = {
+        k: v
+        for k, v in existing.items()
+        if fold_key(k) not in _SALARY_OVERWRITE_FOLDED_KEYS and "conveyance" not in str(k).lower()
+    }
+    if not cleaned.get("name"):
+        cleaned["name"] = row.full_name
+
+    total_salary = body.basic_da + body.hra + body.travel + body.hostel + body.children_education
+    total_allowance = body.conveyance + body.mobile + body.branch_allowance
+    total_salary_allowance = total_salary + total_allowance
+    total_incentive = body.fixed_incentive
+    gross_salary = total_salary_allowance + total_incentive
+
+    pf_employee = round(min(body.basic_da, 15000.0) * 0.12)
+    esi_employee = round(gross_salary * 0.0075) if gross_salary <= 21000.0 else 0
+    total_deductions = pf_employee + esi_employee
+    take_home = gross_salary - total_deductions
+
+    pf_employer = pf_employee
+    esi_employer = round(gross_salary * 0.0325) if gross_salary <= 21000.0 else 0
+    bonus_monthly = round(body.basic_da * 0.0833)
+    bonus_yearly = bonus_monthly * 12
+    gratuity_monthly = round((body.basic_da * 15.0) / 26.0 / 12.0)
+    gratuity_yearly = gratuity_monthly * 12
+    monthly_ctc = (
+        total_salary
+        + total_allowance
+        + total_incentive
+        + pf_employer
+        + esi_employer
+        + bonus_monthly
+        + gratuity_monthly
+    )
+    yearly_ctc = monthly_ctc * 12
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    cleaned.update({
+        "basic da": _clean_num(body.basic_da),
+        "hra": _clean_num(body.hra),
+        "travel": _clean_num(body.travel),
+        "hostel": _clean_num(body.hostel),
+        "children education": _clean_num(body.children_education),
+        "total salary": _clean_num(total_salary),
+        "conveyance": _clean_num(body.conveyance),
+        "mobile": _clean_num(body.mobile),
+        "branch allowance": _clean_num(body.branch_allowance),
+        "total allowance": _clean_num(total_allowance),
+        "total salary allowance": _clean_num(total_salary_allowance),
+        "fixed incentive": _clean_num(body.fixed_incentive),
+        "total incentive": _clean_num(total_incentive),
+        "others": _clean_num(total_incentive),
+        "gross salary": _clean_num(gross_salary),
+        "pf employee": _clean_num(pf_employee),
+        "esi employee": _clean_num(esi_employee),
+        "total": _clean_num(total_deductions),
+        "total monthly take home after deduction": _clean_num(take_home),
+        "pf employer": _clean_num(pf_employer),
+        "esi employer": _clean_num(esi_employer),
+        "bonus monthly": _clean_num(bonus_monthly),
+        "bonus yearly": _clean_num(bonus_yearly),
+        "gratuity monthly": _clean_num(gratuity_monthly),
+        "gratuity yearly": _clean_num(gratuity_yearly),
+        "monthly ctc": _clean_num(monthly_ctc),
+        "yearly ctc": _clean_num(yearly_ctc),
+        "_uploaded_by": cleaned.get("_uploaded_by") or user.full_name,
+        "_uploaded_at": cleaned.get("_uploaded_at") or now_iso,
+        "_edited_by": user.full_name,
+        "_edited_at": now_iso,
+    })
+
+    for field_name, key_name in (
+        ("designation", "designation"),
+        ("department", "department"),
+        ("level", "level"),
+        ("branch", "branch"),
+        ("proposed_doj", "proposed doj"),
+        ("incentive_remarks", "incentive remarks"),
+    ):
+        val = getattr(body, field_name)
+        if val is not None and val.strip():
+            cleaned[key_name] = val.strip()
+
+    error = validate_package(cleaned)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+
+    row.salary_data = cleaned
+    db.add(
+        ActivityLog(
+            candidate_id=id,
+            activity_type=ActivityType.SYSTEM,
+            title="Salary sheet updated",
+            description=(
+                f"Salary sheet edited by {user.full_name}. "
+                f"Monthly gross ₹{int(round(gross_salary)):,}."
+            ),
+            created_by_user_id=user.id,
+        )
+    )
     db.commit()
     db.refresh(row)
     return to_candidate_out(row, id in resume_candidate_ids(db, [id]), viewer=user)

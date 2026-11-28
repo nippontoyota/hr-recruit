@@ -255,3 +255,178 @@ def test_head_office_forwarding_email_sends_internal_cc(monkeypatch):
         "naveen@nippontoyota.com",
         "jerry@nippontoyota.com",
     ]
+
+
+def test_offer_blockers_allow_revised_preserves_safety_gates():
+    assert offer_blockers(_cand(offer_status="SENT"), has_resume=True, evaluations=_evals()) == ["already offered"]
+    assert offer_blockers(_cand(offer_status="SENT"), has_resume=True, evaluations=_evals(), allow_revised=True) == []
+    assert offer_blockers(_cand(offer_status="ACCEPTED"), has_resume=True, evaluations=_evals(), allow_revised=True) == []
+    assert offer_blockers(
+        _cand(current_stage=PipelineStage.HIRED, offer_status="ACCEPTED"),
+        has_resume=True,
+        evaluations=_evals(),
+        allow_revised=True,
+    ) == ["candidate already hired"]
+    assert offer_blockers(
+        _cand(current_stage=PipelineStage.REJECTED, offer_status="SENT"),
+        has_resume=True,
+        evaluations=_evals(),
+        allow_revised=True,
+    ) == ["candidate is rejected"]
+
+
+def test_revised_offer_letter_pdf_is_pdf():
+    pdf = generate_offer_letter_pdf(
+        {
+            "revised": True,
+            "candidate_name": "Anu Nithin",
+            "designation": "Lobby In-Charge",
+            "department": "Service",
+            "total_salary": "22000",
+            "total_allowance": "2000",
+            "others": "500",
+            "gross_salary": "24500",
+            "joining_date": "20-08-2026",
+        }
+    )
+    assert bytes(pdf)[:4] == b"%PDF"
+
+
+def test_send_revised_offer_letter_updates_revision_and_preserves_pipeline(monkeypatch):
+    from fastapi import HTTPException
+
+    cid = uuid4()
+    uid = uuid4()
+    sent_email = {}
+
+    class _SessionDb(_FakeDb):
+        def scalars(self, *_args, **_kw):
+            return []
+
+        def commit(self):
+            pass
+
+        def refresh(self, _obj):
+            pass
+
+    db = _SessionDb()
+    profile = SimpleNamespace(candidate_id=cid, raw_data={"offerLetterIssued": True, "offerLetterSentAt": "2026-11-01T10:00:00+00:00"})
+    candidate = SimpleNamespace(
+        id=cid,
+        full_name="Anu Nithin",
+        position_applied_for="Sales Executive",
+        branch_location="Cochin",
+        department="Sales",
+        salary_data=dict(GOOD_SALARY),
+        brand="NIPPON_TOYOTA",
+        email="anu@example.com",
+        phone="9876543210",
+        offer_status="ACCEPTED",
+        current_stage=PipelineStage.OFFER_RESPONSE,
+        profile=profile,
+    )
+    user = SimpleNamespace(id=uid, full_name="HO HR")
+
+    monkeypatch.setattr(candidates_actions, "get_candidate_for_user", lambda *_args, **_kw: candidate)
+    monkeypatch.setattr(candidates_actions, "resume_candidate_ids", lambda *_args, **_kw: {cid})
+    monkeypatch.setattr(candidates_actions, "offer_cc_emails", lambda *_args, **_kw: [])
+    monkeypatch.setattr(candidates_actions, "send_email_with_pdf", lambda **kw: sent_email.update(kw))
+    monkeypatch.setattr(candidates_actions, "_send_offer_whatsapp_intimation", lambda *_args, **_kw: ("SENT", None))
+    monkeypatch.setattr(candidates_actions, "to_candidate_out", lambda row, *_args, **_kw: row)
+
+    out = candidates_actions.send_offer_letter(
+        cid,
+        candidates_actions.SendOfferLetterRequest(revised=True, gross_salary="16500"),
+        db=db,
+        user=user,
+    )
+
+    assert out.offer_status == "SENT"
+    assert out.current_stage == PipelineStage.OFFER_RESPONSE
+    assert sent_email["subject"].startswith("Revised Offer of Employment - ")
+    assert sent_email["pdf_filename"] == "RevisedOfferLetter_NipponToyota.pdf"
+    assert profile.raw_data["offerRevisionCount"] == 1
+    assert "revisedOfferLetterSentAt" in profile.raw_data
+    assert any(getattr(item, "title", None) == "Sent Revised Offer Letter" for item in db.added)
+
+    # Rejects revised=True if candidate never had a prior offer
+    fresh_candidate = SimpleNamespace(
+        id=cid,
+        full_name="New Candidate",
+        offer_status=None,
+        current_stage=PipelineStage.FINAL_APPROVAL,
+        profile=None,
+    )
+    monkeypatch.setattr(candidates_actions, "get_candidate_for_user", lambda *_args, **_kw: fresh_candidate)
+    try:
+        candidates_actions.send_offer_letter(
+            cid,
+            candidates_actions.SendOfferLetterRequest(revised=True),
+            db=db,
+            user=user,
+        )
+        assert False, "Expected HTTPException when no prior offer exists"
+    except HTTPException as exc:
+        assert exc.status_code == 400
+
+
+def test_update_salary_data_recalculates_totals_and_strips_stale_keys(monkeypatch):
+    cid = uuid4()
+    uid = uuid4()
+
+    class _SessionDb(_FakeDb):
+        def scalars(self, *_args, **_kw):
+            return []
+
+        def commit(self):
+            pass
+
+        def refresh(self, _obj):
+            pass
+
+    db = _SessionDb()
+    candidate = SimpleNamespace(
+        id=cid,
+        full_name="Anu Nithin",
+        current_stage=PipelineStage.OFFER_RESPONSE,
+        offer_status="SENT",
+        salary_data={
+            "name": "Anu Nithin",
+            "Basic+DA": 10000,
+            "Total Salary": 10000,
+            "Gross Salary": 12000,
+            "Conveyance/Performance Allowance": 2000,
+        },
+    )
+    user = SimpleNamespace(id=uid, full_name="HO HR")
+
+    monkeypatch.setattr(candidates_actions, "get_candidate_for_user", lambda *_args, **_kw: candidate)
+    monkeypatch.setattr(candidates_actions, "resume_candidate_ids", lambda *_args, **_kw: {cid})
+    monkeypatch.setattr(candidates_actions, "to_candidate_out", lambda row, *_args, **_kw: row)
+
+    out = candidates_actions.update_salary_data(
+        cid,
+        candidates_actions.UpdateSalaryDataRequest(
+            designation="Senior Executive",
+            department="Sales",
+            proposed_doj="2026-12-10",
+            basic_da=15000,
+            hra=3000,
+            conveyance=2000,
+            fixed_incentive=1000,
+        ),
+        db=db,
+        user=user,
+    )
+
+    assert out.offer_status == "SENT"
+    assert out.current_stage == PipelineStage.OFFER_RESPONSE
+    assert out.salary_data["total salary"] == 18000
+    assert out.salary_data["total allowance"] == 2000
+    assert out.salary_data["gross salary"] == 21000
+    assert out.salary_data["proposed doj"] == "2026-12-10"
+    assert "Basic+DA" not in out.salary_data
+    assert "Gross Salary" not in out.salary_data
+    assert "Conveyance/Performance Allowance" not in out.salary_data
+    assert out.salary_data["_edited_by"] == "HO HR"
+    assert any(getattr(item, "title", None) == "Salary sheet updated" for item in db.added)

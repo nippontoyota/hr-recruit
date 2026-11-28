@@ -18,60 +18,67 @@ interface WorkQueueSummaryProps {
 
 const tones = {
   OVERVIEW: {
-    selected: 'border-red-300 bg-red-50 text-red-900',
-    badge: 'bg-slate-100 text-slate-800',
-    selectedBadge: 'bg-red-100 text-red-900',
+    base: 'border-red-200/75 bg-red-50/45 text-red-900/85 hover:border-red-300/85 hover:bg-red-50/85 hover:text-red-950',
+    selected: 'border-red-300 bg-red-100/85 text-red-950 shadow-2xs',
+    badge: 'bg-red-100/75 text-red-800',
+    selectedBadge: 'bg-red-200/80 text-red-950',
     dot: 'bg-red-500',
     check: 'text-red-600',
-    skeleton: 'bg-slate-200',
+    skeleton: 'bg-red-200/70',
   },
   NEEDS_ACTION: {
-    selected: 'border-orange-300 bg-orange-50 text-orange-900',
-    badge: 'bg-slate-100 text-slate-800',
-    selectedBadge: 'bg-orange-100 text-orange-900',
+    base: 'border-orange-200/75 bg-orange-50/45 text-orange-900/85 hover:border-orange-300/85 hover:bg-orange-50/85 hover:text-orange-950',
+    selected: 'border-orange-300 bg-orange-100/85 text-orange-950 shadow-2xs',
+    badge: 'bg-orange-100/75 text-orange-800',
+    selectedBadge: 'bg-orange-200/80 text-orange-950',
     dot: 'bg-orange-500',
     check: 'text-orange-600',
-    skeleton: 'bg-slate-200',
+    skeleton: 'bg-orange-200/70',
   },
   WAITING_FOR_CANDIDATE: {
-    selected: 'border-sky-300 bg-sky-50 text-sky-900',
-    badge: 'bg-slate-100 text-slate-800',
-    selectedBadge: 'bg-sky-100 text-sky-900',
+    base: 'border-sky-200/75 bg-sky-50/45 text-sky-900/85 hover:border-sky-300/85 hover:bg-sky-50/85 hover:text-sky-950',
+    selected: 'border-sky-300 bg-sky-100/85 text-sky-950 shadow-2xs',
+    badge: 'bg-sky-100/75 text-sky-800',
+    selectedBadge: 'bg-sky-200/80 text-sky-950',
     dot: 'bg-sky-500',
     check: 'text-sky-600',
-    skeleton: 'bg-slate-200',
+    skeleton: 'bg-sky-200/70',
   },
   WAITING_FOR_HO: {
-    selected: 'border-violet-300 bg-violet-50 text-violet-900',
-    badge: 'bg-slate-100 text-slate-800',
-    selectedBadge: 'bg-violet-100 text-violet-900',
+    base: 'border-violet-200/75 bg-violet-50/45 text-violet-900/85 hover:border-violet-300/85 hover:bg-violet-50/85 hover:text-violet-950',
+    selected: 'border-violet-300 bg-violet-100/85 text-violet-950 shadow-2xs',
+    badge: 'bg-violet-100/75 text-violet-800',
+    selectedBadge: 'bg-violet-200/80 text-violet-950',
     dot: 'bg-violet-500',
     check: 'text-violet-600',
-    skeleton: 'bg-slate-200',
+    skeleton: 'bg-violet-200/70',
   },
   READY_FOR_OFFER: {
-    selected: 'border-emerald-300 bg-emerald-50 text-emerald-900',
-    badge: 'bg-slate-100 text-slate-800',
-    selectedBadge: 'bg-emerald-100 text-emerald-900',
+    base: 'border-emerald-200/75 bg-emerald-50/45 text-emerald-900/85 hover:border-emerald-300/85 hover:bg-emerald-50/85 hover:text-emerald-950',
+    selected: 'border-emerald-300 bg-emerald-100/85 text-emerald-950 shadow-2xs',
+    badge: 'bg-emerald-100/75 text-emerald-800',
+    selectedBadge: 'bg-emerald-200/80 text-emerald-950',
     dot: 'bg-emerald-500',
     check: 'text-emerald-600',
-    skeleton: 'bg-slate-200',
+    skeleton: 'bg-emerald-200/70',
   },
   ON_HOLD: {
-    selected: 'border-amber-300 bg-amber-50 text-amber-900',
-    badge: 'bg-slate-100 text-slate-800',
-    selectedBadge: 'bg-amber-100 text-amber-900',
+    base: 'border-amber-200/75 bg-amber-50/45 text-amber-900/85 hover:border-amber-300/85 hover:bg-amber-50/85 hover:text-amber-950',
+    selected: 'border-amber-300 bg-amber-100/85 text-amber-950 shadow-2xs',
+    badge: 'bg-amber-100/75 text-amber-800',
+    selectedBadge: 'bg-amber-200/80 text-amber-950',
     dot: 'bg-amber-500',
     check: 'text-amber-600',
-    skeleton: 'bg-slate-200',
+    skeleton: 'bg-amber-200/70',
   },
   STALLED: {
-    selected: 'border-rose-300 bg-rose-50 text-rose-900',
-    badge: 'bg-slate-100 text-slate-800',
-    selectedBadge: 'bg-rose-100 text-rose-900',
+    base: 'border-rose-200/75 bg-rose-50/45 text-rose-900/85 hover:border-rose-300/85 hover:bg-rose-50/85 hover:text-rose-950',
+    selected: 'border-rose-300 bg-rose-100/85 text-rose-950 shadow-2xs',
+    badge: 'bg-rose-100/75 text-rose-800',
+    selectedBadge: 'bg-rose-200/80 text-rose-950',
     dot: 'bg-rose-500',
     check: 'text-rose-600',
-    skeleton: 'bg-slate-200',
+    skeleton: 'bg-rose-200/70',
   },
 } as const;
 
@@ -111,7 +118,7 @@ export function WorkQueueSummary({
     : { type: 'spring' as const, stiffness: 420, damping: 34, mass: 0.8 };
 
   return (
-    <section aria-labelledby="work-queue-heading" className="space-y-2">
+    <section aria-labelledby="work-queue-heading" className="mx-auto w-full max-w-4xl space-y-2.5">
       <h2 id="work-queue-heading" className="sr-only">Work queues</h2>
       {actions && (
         <div className="flex flex-wrap items-center justify-end gap-2 px-1">
@@ -119,36 +126,36 @@ export function WorkQueueSummary({
         </div>
       )}
       <LayoutGroup id="work-queue-summary">
-        <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Candidate work queues">
+        <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Candidate work queues">
           <motion.button
             type="button"
             whileTap={reduceMotion ? undefined : { scale: 0.97 }}
             aria-pressed={overviewSelected}
             onClick={() => onQueueChange('')}
             className={cn(
-              'relative inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer',
+              'relative inline-flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer',
               overviewSelected
-                ? 'border-transparent text-red-900 font-semibold'
-                : 'border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+                ? 'border-transparent text-red-950 font-semibold'
+                : overviewTone.base
             )}
           >
             {overviewSelected && (
               <motion.span
                 layoutId="workQueueActivePill"
                 transition={pillSpring}
-                className={cn('absolute inset-0 rounded-lg border', overviewTone.selected)}
+                className={cn('absolute inset-0 rounded-xl border', overviewTone.selected)}
                 aria-hidden="true"
               />
             )}
-            <span className="relative z-10 inline-flex items-center gap-2">
-              <span className={cn('h-2 w-2 rounded-full shrink-0', overviewTone.dot)} aria-hidden="true" />
+            <span className="relative z-10 inline-flex items-center gap-2.5">
+              <span className={cn('h-2.5 w-2.5 rounded-full shrink-0', overviewTone.dot)} aria-hidden="true" />
               <span>All candidates</span>
               {showSkeleton ? (
                 <CountSkeleton skeletonClass={overviewTone.skeleton} />
               ) : (
                 <span
                   className={cn(
-                    'rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none transition-colors duration-150',
+                    'rounded-md px-2 py-0.5 text-xs font-bold tabular-nums leading-none transition-colors duration-150',
                     overviewSelected ? overviewTone.selectedBadge : overviewTone.badge
                   )}
                 >
@@ -165,7 +172,7 @@ export function WorkQueueSummary({
                     transition={{ duration: 0.16 }}
                     className="inline-flex shrink-0"
                   >
-                    <CheckCircle2 className={cn('h-3.5 w-3.5 shrink-0', overviewTone.check)} aria-hidden="true" />
+                    <CheckCircle2 className={cn('h-4 w-4 shrink-0', overviewTone.check)} aria-hidden="true" />
                   </motion.span>
                 )}
               </AnimatePresence>
@@ -189,29 +196,29 @@ export function WorkQueueSummary({
                 aria-label={`${label}: ${showSkeleton ? 'loading' : count} candidates`}
                 onClick={() => onQueueChange(key)}
                 className={cn(
-                  'relative inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer',
+                  'relative inline-flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 cursor-pointer',
                   selected
                     ? 'border-transparent font-semibold'
-                    : 'border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+                    : tone.base
                 )}
               >
                 {selected && (
                   <motion.span
                     layoutId="workQueueActivePill"
                     transition={pillSpring}
-                    className={cn('absolute inset-0 rounded-lg border', tone.selected)}
+                    className={cn('absolute inset-0 rounded-xl border', tone.selected)}
                     aria-hidden="true"
                   />
                 )}
-                <span className={cn('relative z-10 inline-flex items-center gap-2', selected && tone.selected.split(' ').find((c) => c.startsWith('text-')))}>
-                  <span className={cn('h-2 w-2 rounded-full shrink-0', tone.dot)} aria-hidden="true" />
+                <span className={cn('relative z-10 inline-flex items-center gap-2.5', selected && tone.selected.split(' ').find((c) => c.startsWith('text-')))}>
+                  <span className={cn('h-2.5 w-2.5 rounded-full shrink-0', tone.dot)} aria-hidden="true" />
                   <span>{displayLabel}</span>
                   {showSkeleton ? (
                     <CountSkeleton skeletonClass={tone.skeleton} />
                   ) : (
                     <span
                       className={cn(
-                        'rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none transition-colors duration-150',
+                        'rounded-md px-2 py-0.5 text-xs font-bold tabular-nums leading-none transition-colors duration-150',
                         selected ? tone.selectedBadge : tone.badge
                       )}
                     >
@@ -228,7 +235,7 @@ export function WorkQueueSummary({
                         transition={{ duration: 0.16 }}
                         className="inline-flex shrink-0"
                       >
-                        <CheckCircle2 className={cn('h-3.5 w-3.5 shrink-0', tone.check)} aria-hidden="true" />
+                        <CheckCircle2 className={cn('h-4 w-4 shrink-0', tone.check)} aria-hidden="true" />
                       </motion.span>
                     )}
                   </AnimatePresence>

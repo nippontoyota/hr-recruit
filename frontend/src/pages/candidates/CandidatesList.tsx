@@ -329,7 +329,7 @@ export default function CandidatesList() {
     <>
       {isAdmin && <PageHeader title="Candidates" />}
 
-      <div className="space-y-4 pb-8">
+      <div className="space-y-5 pb-8">
           <RecentOpeningsCard />
 
           <WorkQueueSummary

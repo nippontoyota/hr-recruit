@@ -3,9 +3,9 @@ import { Button, Input, LoadingSpinner, Modal, PdfViewer } from '../ui';
 import { confirmOfferWhatsApp, resendOfferWhatsApp, sendOfferLetter } from '../../api/candidates';
 import { getApiBaseUrl, getAuthHeaders } from '../../api/client';
 import type { Candidate } from '../../types';
-import { Mail, Pencil, MessageSquare } from 'lucide-react';
+import { Mail, Pencil, MessageSquare, RefreshCw } from 'lucide-react';
 import { openWhatsAppChat } from '../../lib/whatsappTemplate';
-import { buildOfferWhatsAppMessage } from '../../lib/offerLetter';
+import { buildOfferWhatsAppMessage, formatOfferJoinDate } from '../../lib/offerLetter';
 import { toast } from 'sonner';
 import { useAuth } from '../../auth';
 import { extractError, isAbortError } from '../../lib/utils';
@@ -60,11 +60,36 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
   const ready = canSendOfferLetter(fields);
   const salarySet = !!(candidate.salary_data && Object.keys(candidate.salary_data).length);
   const blockers = candidate.offer_blockers ?? [];
-  const alreadyOffered = blockers.includes('already offered') || candidate.offer_status === 'SENT' || candidate.offer_status === 'ACCEPTED';
+  const alreadyOffered =
+    blockers.includes('already offered') ||
+    candidate.offer_status === 'SENT' ||
+    candidate.offer_status === 'ACCEPTED' ||
+    candidate.offer_status === 'DECLINED' ||
+    Boolean(candidate.profile?.raw_data?.offerLetterIssued);
+  const isHired = candidate.current_stage === 'HIRED';
+  const nonOfferBlockers = blockers.filter((b) => b !== 'already offered');
   const offerWhatsAppSent = candidate.profile?.raw_data?.offerWhatsAppStatus === 'SENT';
   const offerWhatsAppFailed = candidate.profile?.raw_data?.offerWhatsAppStatus === 'FAILED';
   const offerWhatsAppError = candidate.profile?.raw_data?.offerWhatsAppError as string | undefined;
   const pipelineReady = blockers.length === 0;
+  const revisedPipelineReady = alreadyOffered && !isHired && nonOfferBlockers.length === 0;
+  const offerRevisionCount = Number(candidate.profile?.raw_data?.offerRevisionCount || 0);
+  const offerSentAt =
+    typeof candidate.profile?.raw_data?.offerLetterSentAt === 'string'
+      ? candidate.profile.raw_data.offerLetterSentAt
+      : null;
+  const salaryChangedAt =
+    (typeof candidate.salary_data?._edited_at === 'string' && candidate.salary_data._edited_at) ||
+    (typeof candidate.salary_data?._uploaded_at === 'string' && candidate.salary_data._uploaded_at) ||
+    null;
+  const salaryUpdatedAfterOffer = Boolean(
+    alreadyOffered &&
+      !isHired &&
+      offerSentAt &&
+      salaryChangedAt &&
+      Date.parse(salaryChangedAt) > Date.parse(offerSentAt),
+  );
+  const prevSalarySignatureRef = useRef<string | null>(null);
 
   useEffect(() => {
     const onReturn = () => {
@@ -84,6 +109,20 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
   useEffect(() => {
     const defaults = defaultOfferFields(candidate);
     if (!defaults.gross_salary) return;
+    const signature = JSON.stringify([
+      candidate.id,
+      candidate.salary_data?._edited_at ?? null,
+      candidate.salary_data?._uploaded_at ?? null,
+      defaults.total_salary,
+      defaults.total_allowance,
+      defaults.others,
+      defaults.gross_salary,
+      defaults.designation,
+      defaults.department,
+      defaults.joining_date,
+    ]);
+    if (prevSalarySignatureRef.current === signature) return;
+    prevSalarySignatureRef.current = signature;
     setFields((prev) => ({
       ...prev,
       total_salary: defaults.total_salary,
@@ -92,7 +131,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
       gross_salary: defaults.gross_salary,
       designation: defaults.designation || prev.designation,
       department: defaults.department || prev.department,
-      joining_date: prev.joining_date || defaults.joining_date,
+      joining_date: defaults.joining_date || prev.joining_date,
     }));
   }, [candidate, candidate.brand]);
 
@@ -112,6 +151,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
         salary_data: candidate.salary_data,
         brand: candidate.brand,
       },
+      revised: alreadyOffered,
       ...payloadFromOfferFields(fields),
     });
 
@@ -146,7 +186,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
       cancelled = true;
       controller.abort();
     };
-  }, [candidate.full_name, candidate.position_applied_for, candidate.department, candidate.salary_data, candidate.brand, fields]);
+  }, [candidate.full_name, candidate.position_applied_for, candidate.department, candidate.salary_data, candidate.brand, alreadyOffered, fields]);
 
   useEffect(() => {
     return () => {
@@ -201,13 +241,18 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
     }
   };
 
-  const handleSendOffer = async () => {
+  const handleSendOffer = async (revised = false) => {
     if (!candidate.email) {
       toast.error('Candidate does not have an email address on file.');
       return;
     }
-    if (!pipelineReady) {
-      toast.error(`Offer cannot be sent yet. Missing: ${blockers.join(', ')}`);
+    const blockersToReport = revised ? nonOfferBlockers : blockers;
+    if (revised ? !revisedPipelineReady : !pipelineReady) {
+      toast.error(
+        blockersToReport.length
+          ? `Offer cannot be sent yet. Missing: ${blockersToReport.join(', ')}`
+          : 'Offer cannot be sent at this stage.',
+      );
       return;
     }
     if (!ready) {
@@ -216,22 +261,27 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
     }
     try {
       setSendingOffer(true);
-      const updated = await sendOfferLetter(candidate.id, payloadFromOfferFields(fields));
+      const payload = {
+        ...payloadFromOfferFields(fields),
+        ...(revised ? { revised: true } : {}),
+      };
+      const updated = await sendOfferLetter(candidate.id, payload);
       const whatsappStatus = updated.profile?.raw_data?.offerWhatsAppStatus;
       const whatsappError = updated.profile?.raw_data?.offerWhatsAppError as string | undefined;
+      const label = revised ? 'Revised offer letter email sent' : 'Offer letter email sent';
       if (whatsappStatus === 'SENT') {
-        toast.success('Offer letter email sent and WhatsApp intimation sent.');
+        toast.success(`${label} and WhatsApp intimation sent.`);
       } else if (whatsappStatus === 'FAILED') {
         const message = whatsappError || 'DoubleTick could not send the WhatsApp intimation.';
         setWhatsAppFailure(message);
         setShowWhatsAppFailure(true);
-        toast.error(`Offer letter email sent, but WhatsApp intimation failed: ${message}`);
+        toast.error(`${label}, but WhatsApp intimation failed: ${message}`);
       } else {
-        toast.success('Offer letter email sent. WhatsApp intimation is pending.');
+        toast.success(`${label}. WhatsApp intimation is pending.`);
       }
       onUpdate?.();
     } catch (error: unknown) {
-      toast.error(extractError(error, 'Failed to send offer letter.'));
+      toast.error(extractError(error, revised ? 'Failed to send revised offer letter.' : 'Failed to send offer letter.'));
     } finally {
       setSendingOffer(false);
     }
@@ -271,18 +321,36 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
           <Pencil className="h-4 w-4 mr-2" />
           Edit letter
         </Button>
-        {user?.role !== 'LOCAL_HR' && (
+        {user?.role !== 'LOCAL_HR' && !alreadyOffered && (
           <Button onClick={() => setShowSendConfirm(true)} disabled={sendingOffer || !ready || !pipelineReady} className="w-full sm:w-auto">
             {sendingOffer ? <LoadingSpinner className="h-4 w-4 mr-2" /> : <Mail className="h-4 w-4 mr-2" />}
             {sendingOffer ? 'Sending…' : 'Send offer letter'}
           </Button>
         )}
+        {user?.role !== 'LOCAL_HR' && alreadyOffered && !isHired && (
+          <Button onClick={() => setShowSendConfirm(true)} disabled={sendingOffer || !ready || !revisedPipelineReady} className="w-full sm:w-auto">
+            {sendingOffer ? <LoadingSpinner className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            {sendingOffer ? 'Sending…' : 'Send revised OL'}
+          </Button>
+        )}
       </div>
+      {user?.role !== 'LOCAL_HR' && salaryUpdatedAfterOffer && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-center text-xs text-sky-950">
+          Salary sheet was updated after the previous offer letter was sent. Review the updated preview and click <strong>Send revised OL</strong> to email it.
+        </div>
+      )}
       {user?.role !== 'LOCAL_HR' && alreadyOffered && (
         <div className={`rounded-xl border p-4 space-y-2.5 ${offerWhatsAppFailed ? 'border-red-200 bg-red-50/80' : 'border-emerald-200 bg-emerald-50/80'}`}>
-          <div className={`flex items-center gap-2 font-bold text-sm ${offerWhatsAppFailed ? 'text-red-950' : 'text-emerald-950'}`}>
-            <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${offerWhatsAppFailed ? 'bg-red-600' : 'bg-emerald-600'}`} />
-            Offer letter delivery status
+          <div className={`flex items-center justify-between gap-2 font-bold text-sm ${offerWhatsAppFailed ? 'text-red-950' : 'text-emerald-950'}`}>
+            <span className="flex items-center gap-2">
+              <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${offerWhatsAppFailed ? 'bg-red-600' : 'bg-emerald-600'}`} />
+              Offer letter delivery status
+            </span>
+            {offerRevisionCount > 0 && (
+              <span className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 border border-emerald-200">
+                Revision #{offerRevisionCount}
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 font-semibold text-emerald-900 shadow-2xs">
@@ -296,7 +364,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
           </div>
         </div>
       )}
-      {user?.role !== 'LOCAL_HR' && !alreadyOffered && (
+      {user?.role !== 'LOCAL_HR' && (!alreadyOffered ? (
         blockers.length > 0 ? (
           <div className="text-sm text-amber-950 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             <p className="font-semibold">Offer cannot be sent yet</p>
@@ -308,7 +376,19 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
             <p>Missing offer fields: {Object.keys(offerFieldErrors(fields)).map(k => FIELD_LABELS.find(f => f.key === k)?.label || k).join(', ')}</p>
           </div>
         ) : null
-      )}
+      ) : !isHired ? (
+        nonOfferBlockers.length > 0 ? (
+          <div className="text-sm text-amber-950 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <p className="font-semibold">Revised offer cannot be sent yet</p>
+            <p>Missing: {nonOfferBlockers.join(', ')}</p>
+          </div>
+        ) : !ready ? (
+          <div className="text-sm text-amber-950 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <p className="font-semibold">Revised offer cannot be sent yet</p>
+            <p>Missing offer fields: {Object.keys(offerFieldErrors(fields)).map(k => FIELD_LABELS.find(f => f.key === k)?.label || k).join(', ')}</p>
+          </div>
+        ) : null
+      ) : null)}
 
       <div className="relative min-h-[85vh]">
         {generatingPdf && (
@@ -347,15 +427,36 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
         </div>
       </Modal>
 
-      <Modal isOpen={showSendConfirm} onClose={() => setShowSendConfirm(false)} title="Send offer letter" description="Confirm the external communication before sending." size="sm">
+      <Modal
+        isOpen={showSendConfirm}
+        onClose={() => setShowSendConfirm(false)}
+        title={alreadyOffered ? 'Send revised offer letter' : 'Send offer letter'}
+        description="Confirm the external communication before sending."
+        size="sm"
+      >
         <div className="space-y-4 p-6">
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
-            Send the offer letter for <strong className="text-foreground">{candidate.full_name}</strong> to <strong className="text-foreground">{candidate.email}</strong>.
-            The candidate will receive the PDF by email. If the address or package is wrong, edit the letter or correct the record before sending; an already sent offer is not withdrawn by this screen.
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground space-y-2">
+            <p>
+              {alreadyOffered ? 'Send a revised offer letter for ' : 'Send the offer letter for '}
+              <strong className="text-foreground">{candidate.full_name}</strong> to{' '}
+              <strong className="text-foreground">{candidate.email}</strong>.
+            </p>
+            {alreadyOffered ? (
+              <p>
+                This emails the updated <strong>REVISED OFFER OF APPOINTMENT</strong> PDF ({fields.designation || candidate.position_applied_for}, gross ₹{fields.gross_salary || '—'}/mo, join by {fields.joining_date ? formatOfferJoinDate(fields.joining_date) : '—'}) and sets offer response status back to awaiting reply.
+              </p>
+            ) : (
+              <p>
+                The candidate will receive the PDF by email. If the address or package is wrong, edit the letter or correct the record before sending; an already sent offer is not withdrawn by this screen.
+              </p>
+            )}
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button variant="secondary" onClick={() => setShowSendConfirm(false)}>Review again</Button>
-            <Button onClick={() => { setShowSendConfirm(false); void handleSendOffer(); }} isLoading={sendingOffer}><Mail className="mr-2 h-4 w-4" /> Send offer letter</Button>
+            <Button onClick={() => { setShowSendConfirm(false); void handleSendOffer(alreadyOffered); }} isLoading={sendingOffer}>
+              {alreadyOffered ? <RefreshCw className="mr-2 h-4 w-4" /> : <Mail className="mr-2 h-4 w-4" />}
+              {alreadyOffered ? 'Send revised OL' : 'Send offer letter'}
+            </Button>
           </div>
         </div>
       </Modal>

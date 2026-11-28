@@ -12,13 +12,22 @@ OFFER_STAGES = frozenset({PipelineStage.CSS, PipelineStage.SALARY_DETAILS, Pipel
 HO_TYPES = (EvaluationType.HQ_INTERVIEW_1, EvaluationType.HQ_INTERVIEW_2)
 
 
-def offer_blockers(candidate, *, has_resume: bool, evaluations=None, db=None) -> list[str]:
+def offer_blockers(
+    candidate,
+    *,
+    has_resume: bool,
+    evaluations=None,
+    db=None,
+    allow_revised: bool = False,
+) -> list[str]:
     stage = candidate.current_stage
     if stage == PipelineStage.REJECTED:
         return ["candidate is rejected"]
     if stage == PipelineStage.ON_HOLD:
         return ["candidate is on hold"]
-    if str(getattr(candidate, "offer_status", "") or "").upper() in {"SENT", "ACCEPTED"}:
+    if stage == PipelineStage.HIRED:
+        return ["candidate already hired"]
+    if not allow_revised and str(getattr(candidate, "offer_status", "") or "").upper() in {"SENT", "ACCEPTED"}:
         return ["already offered"]
 
     if evaluations is None and db is not None:
