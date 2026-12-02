@@ -716,6 +716,85 @@ def _resolve_target_storage_path(
     return f"candidates/{candidate_uuid}/{prefix}-{uuid4().hex}{extension}"
 
 
+def _apply_user_id_map(
+    bundle: dict[str, Any],
+    *,
+    user_id_map: dict[str, str | None] | None,
+    fallback_user_id: UUID | None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Return a copy of bundle with explicit admin-selected user ID remappings/unlinks applied."""
+    if not user_id_map:
+        return bundle, []
+
+    normalized_map: dict[str, str | None] = {}
+    for old_raw, new_raw in user_id_map.items():
+        old_uuid = str(_req_uuid(old_raw, "user_id_map key"))
+        if new_raw is None or (isinstance(new_raw, str) and not new_raw.strip()):
+            normalized_map[old_uuid] = None
+        else:
+            normalized_map[old_uuid] = str(_req_uuid(new_raw, f"user_id_map[{old_uuid}]"))
+
+    out = {
+        **bundle,
+        "candidate": dict(bundle["candidate"]),
+        "candidate_profiles": [dict(p) for p in bundle.get("candidate_profiles", [])],
+        "documents": [dict(d) for d in bundle.get("documents", [])],
+        "stage_history": [dict(sh) for sh in bundle.get("stage_history", [])],
+        "evaluations": [dict(ev) for ev in bundle.get("evaluations", [])],
+        "communications": [dict(c) for c in bundle.get("communications", [])],
+        "activity_logs": [dict(a) for a in bundle.get("activity_logs", [])],
+    }
+    resolved_old_ids: set[str] = set()
+
+    cand = out["candidate"]
+    for key in (
+        "assigned_hr_user_id",
+        "assigned_manager_id",
+        "assigned_gm_id",
+        "technical_test_verified_by_user_id",
+        "background_verification_completed_by_user_id",
+    ):
+        val = cand.get(key)
+        if val and str(val) in normalized_map:
+            cand[key] = normalized_map[str(val)]
+            resolved_old_ids.add(str(val))
+
+    for row in out["documents"]:
+        val = row.get("uploaded_by_user_id")
+        if val and str(val) in normalized_map:
+            row["uploaded_by_user_id"] = normalized_map[str(val)]
+            resolved_old_ids.add(str(val))
+
+    for row in out["communications"]:
+        val = row.get("created_by")
+        if val and str(val) in normalized_map:
+            row["created_by"] = normalized_map[str(val)]
+            resolved_old_ids.add(str(val))
+
+    for row in out["activity_logs"]:
+        val = row.get("created_by_user_id")
+        if val and str(val) in normalized_map:
+            row["created_by_user_id"] = normalized_map[str(val)]
+            resolved_old_ids.add(str(val))
+
+    for row in out["stage_history"]:
+        val = row.get("changed_by_user_id")
+        if val and str(val) in normalized_map:
+            mapped = normalized_map[str(val)]
+            if mapped is None:
+                if fallback_user_id is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="stage_history requires mapping missing HR user IDs to an active user.",
+                    )
+                row["changed_by_user_id"] = str(fallback_user_id)
+            else:
+                row["changed_by_user_id"] = mapped
+            resolved_old_ids.add(str(val))
+
+    return out, sorted(resolved_old_ids)
+
+
 async def restore_single_candidate(
     db: Session,
     *,
@@ -723,10 +802,17 @@ async def restore_single_candidate(
     photo: UploadFile | None = None,
     resume: UploadFile | None = None,
     actor_user_id: UUID | None = None,
+    user_id_map: dict[str, str | None] | None = None,
 ) -> dict[str, Any]:
     """Atomically restore one candidate bundle and upload any attached photo/resume."""
     if not isinstance(bundle, dict) or "candidate" not in bundle:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid candidate bundle payload.")
+
+    bundle, resolved_missing_users = _apply_user_id_map(
+        bundle,
+        user_id_map=user_id_map,
+        fallback_user_id=actor_user_id,
+    )
 
     cand_data = dict(bundle["candidate"])
     cand_uuid = _req_uuid(cand_data.get("id"), "candidate.id")
@@ -987,6 +1073,21 @@ async def restore_single_candidate(
                     created_by_user_id=_opt_uuid(act.get("created_by_user_id"), "activity_logs.created_by_user_id"),
                     created_at=_req_dt(act.get("created_at"), "activity_logs.created_at"),
                     title=act["title"],
+                )
+            )
+
+        if resolved_missing_users:
+            db.add(
+                ActivityLog(
+                    id=uuid4(),
+                    candidate_id=cand_uuid,
+                    activity_type=ActivityType.SYSTEM,
+                    title="Candidate record restored",
+                    description=(
+                        "Restored by Admin; missing HR user reference(s) resolved cleanly: "
+                        + ", ".join(resolved_missing_users)
+                    ),
+                    created_by_user_id=actor_user_id,
                 )
             )
 

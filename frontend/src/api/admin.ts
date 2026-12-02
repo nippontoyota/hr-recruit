@@ -74,9 +74,19 @@ export interface RestoreCandidatePreviewItem {
   bundle: Record<string, unknown>;
 }
 
+export interface RestoreAvailableUser {
+  id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  branch_location: string | null;
+  is_active: boolean;
+}
+
 export interface RestorePreviewResponse {
   detected_tables: string[];
   candidates: RestoreCandidatePreviewItem[];
+  available_users?: RestoreAvailableUser[];
 }
 
 export interface RestoreCommitResponse {
@@ -99,10 +109,14 @@ export const previewRestoreCandidates = async (payload: {
 export const commitRestoreCandidate = async (
   bundle: Record<string, unknown>,
   photo?: File | null,
-  resume?: File | null
+  resume?: File | null,
+  userIdMap?: Record<string, string | null>
 ): Promise<RestoreCommitResponse> => {
   const formData = new FormData();
   formData.append('bundle_json', JSON.stringify(bundle));
+  if (userIdMap && Object.keys(userIdMap).length > 0) {
+    formData.append('user_id_map_json', JSON.stringify(userIdMap));
+  }
   if (photo) {
     formData.append('photo', photo);
   }

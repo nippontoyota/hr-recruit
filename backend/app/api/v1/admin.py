@@ -205,16 +205,30 @@ def preview_restore_candidates(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
-    return parse_and_preview_restore(
+    result = parse_and_preview_restore(
         db,
         raw_csv_text=payload.raw_csv_text,
         tables=payload.tables,
     )
+    users = list(db.scalars(select(User).order_by(User.role.asc(), User.full_name.asc())).all())
+    result["available_users"] = [
+        {
+            "id": str(u.id),
+            "full_name": u.full_name,
+            "email": u.email,
+            "role": u.role.value if hasattr(u.role, "value") else str(u.role),
+            "branch_location": u.branch_location,
+            "is_active": bool(u.is_active),
+        }
+        for u in users
+    ]
+    return result
 
 
 @router.post("/restore-candidates/commit-one")
 async def commit_restore_candidate(
     bundle_json: str = Form(...),
+    user_id_map_json: str | None = Form(None),
     photo: UploadFile | None = File(None),
     resume: UploadFile | None = File(None),
     db: Session = Depends(get_db),
@@ -227,10 +241,26 @@ async def commit_restore_candidate(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid bundle_json payload.",
         ) from exc
+    user_id_map: dict[str, str | None] | None = None
+    if user_id_map_json:
+        try:
+            parsed_map = _json.loads(user_id_map_json)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid user_id_map_json payload.",
+            ) from exc
+        if not isinstance(parsed_map, dict):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="user_id_map_json must be a JSON object.",
+            )
+        user_id_map = parsed_map
     return await restore_single_candidate(
         db,
         bundle=bundle,
         photo=photo,
         resume=resume,
         actor_user_id=user.id,
+        user_id_map=user_id_map,
     )

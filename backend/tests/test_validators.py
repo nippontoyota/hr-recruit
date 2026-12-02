@@ -332,3 +332,17 @@ def test_pre_form_rejects_partially_filled_12th_standard():
     payload["class12Stream"] = ""  # Missing stream
     with pytest.raises(ValueError, match="12th stream is required"):
         PreFormApplicationData.model_validate(payload)
+
+
+def test_pre_form_ignores_lone_study_mode_on_optional_education():
+    from datetime import date, timedelta
+
+    payload = _valid_pre_form()
+    payload["expectedJoiningDate"] = (date.today() + timedelta(days=30)).isoformat()
+    payload["postGradMode"] = "Regular"
+    parsed = PreFormApplicationData.model_validate(payload)
+    assert parsed.postGradMode == ""
+
+    payload["postGradCourse"] = "MBA"
+    with pytest.raises(ValueError, match="Post graduation college is required"):
+        PreFormApplicationData.model_validate(payload)

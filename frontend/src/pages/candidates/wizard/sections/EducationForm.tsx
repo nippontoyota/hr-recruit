@@ -40,6 +40,7 @@ function EduSelect({
   onBlurField,
   placeholder,
   options,
+  optional = false,
 }: {
   field: keyof CandidateFormData;
   data: CandidateFormData;
@@ -48,6 +49,7 @@ function EduSelect({
   onBlurField: NonNullable<FormSectionProps['onBlurField']>;
   placeholder: string;
   options: readonly string[];
+  optional?: boolean;
 }) {
   return (
     <FormField field={field} error={errors[field]}>
@@ -59,7 +61,7 @@ function EduSelect({
         }}
         error={!!errors[field]}
       >
-        <option value="" disabled>{placeholder}</option>
+        <option value="" disabled={!optional}>{placeholder}</option>
         {options.map((opt) => (
           <option key={opt} value={opt}>{opt}</option>
         ))}
@@ -74,12 +76,14 @@ function EduMode({
   update,
   errors,
   onBlurField,
+  optional = false,
 }: {
   field: keyof CandidateFormData;
   data: CandidateFormData;
   update: FormSectionProps['update'];
   errors: NonNullable<FormSectionProps['errors']>;
   onBlurField: NonNullable<FormSectionProps['onBlurField']>;
+  optional?: boolean;
 }) {
   return (
     <FormField field={field} error={errors[field]}>
@@ -91,7 +95,7 @@ function EduMode({
         }}
         error={!!errors[field]}
       >
-        <option value="" disabled>Mode of Study</option>
+        <option value="" disabled={!optional}>Mode of Study</option>
         {STUDY_MODES.map((mode) => (
           <option key={mode} value={mode}>{mode}</option>
         ))}
@@ -122,7 +126,7 @@ export const EducationForm = ({ data, update, errors = {}, onBlurField = () => {
           <EduInput field="class12Stream" placeholder="Stream (e.g. Science / Commerce / Humanities)" {...bind} />
           <EduInput field="class12Percentage" type="number" placeholder="Percentage / CGPA (e.g. 82.0)" min={0} max={100} step="0.01" {...bind} />
           <EduInput field="class12PassingYear" type="number" placeholder="Passing Year (e.g. 2020)" min={1970} max={new Date().getFullYear()} {...bind} />
-          <EduMode field="class12Mode" {...bind} />
+          <EduMode field="class12Mode" optional {...bind} />
         </div>
       </div>
 
@@ -133,13 +137,14 @@ export const EducationForm = ({ data, update, errors = {}, onBlurField = () => {
             field="gradCourse"
             placeholder="Select Degree / Diploma"
             options={GRADUATION_COURSES}
+            optional
             {...bind}
           />
           <EduInput field="gradStream" placeholder="Specialization (e.g. Automobile / Mechanical / CSE / B.Com)" {...bind} />
           <EduInput field="gradCollege" placeholder="College / University (e.g. CUSAT / MG University)" {...bind} />
           <EduInput field="gradPercentage" type="number" placeholder="Percentage / CGPA (e.g. 78.5)" min={0} max={100} step="0.01" {...bind} />
           <EduInput field="gradPassingYear" type="number" placeholder="Passing Year (e.g. 2023)" min={1970} max={new Date().getFullYear() + 4} {...bind} />
-          <EduMode field="gradMode" {...bind} />
+          <EduMode field="gradMode" optional {...bind} />
         </div>
       </div>
 
@@ -150,13 +155,14 @@ export const EducationForm = ({ data, update, errors = {}, onBlurField = () => {
             field="postGradCourse"
             placeholder="Select Master's / PG Degree"
             options={POST_GRADUATION_COURSES}
+            optional
             {...bind}
           />
           <EduInput field="postGradStream" placeholder="Specialization (e.g. Marketing / Finance / HR)" {...bind} />
           <EduInput field="postGradCollege" placeholder="College / University (e.g. Rajagiri / CUSAT)" {...bind} />
           <EduInput field="postGradPercentage" type="number" placeholder="Percentage / CGPA (e.g. 80.0)" min={0} max={100} step="0.01" {...bind} />
           <EduInput field="postGradPassingYear" type="number" placeholder="Passing Year (e.g. 2025)" min={1970} max={new Date().getFullYear() + 4} {...bind} />
-          <EduMode field="postGradMode" {...bind} />
+          <EduMode field="postGradMode" optional {...bind} />
         </div>
       </div>
 

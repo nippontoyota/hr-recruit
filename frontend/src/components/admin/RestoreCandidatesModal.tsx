@@ -15,8 +15,11 @@ import { Modal } from '../ui';
 import {
   commitRestoreCandidate,
   previewRestoreCandidates,
+  type RestoreAvailableUser,
   type RestoreCandidatePreviewItem,
 } from '../../api/admin';
+
+const UNLINK_USER_SENTINEL = '__UNLINK__';
 
 interface RestoreCandidatesModalProps {
   isOpen: boolean;
@@ -51,6 +54,8 @@ export default function RestoreCandidatesModal({
   const [parseError, setParseError] = useState<string | null>(null);
   const [detectedTables, setDetectedTables] = useState<string[]>([]);
   const [candidates, setCandidates] = useState<RestoreCandidatePreviewItem[]>([]);
+  const [availableUsers, setAvailableUsers] = useState<RestoreAvailableUser[]>([]);
+  const [userResolutions, setUserResolutions] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Record<string, File | null>>({});
   const [resumes, setResumes] = useState<Record<string, File | null>>({});
   const [statuses, setStatuses] = useState<Record<string, RowStatus>>({});
@@ -59,6 +64,8 @@ export default function RestoreCandidatesModal({
   const resetPreview = () => {
     setCandidates([]);
     setDetectedTables([]);
+    setAvailableUsers([]);
+    setUserResolutions({});
     setParseError(null);
     setStatuses({});
   };
@@ -93,6 +100,8 @@ export default function RestoreCandidatesModal({
 
       setDetectedTables(result.detected_tables || []);
       setCandidates(result.candidates || []);
+      setAvailableUsers(result.available_users || []);
+      setUserResolutions({});
       const initialStatuses: Record<string, RowStatus> = {};
       for (const c of result.candidates || []) {
         initialStatuses[c.id] = { state: 'idle' };
@@ -114,10 +123,18 @@ export default function RestoreCandidatesModal({
   const restoreOne = async (item: RestoreCandidatePreviewItem): Promise<boolean> => {
     setStatuses((prev) => ({ ...prev, [item.id]: { state: 'restoring' } }));
     try {
+      const userIdMap: Record<string, string | null> = {};
+      for (const uid of item.missing_user_ids) {
+        const chosen = userResolutions[uid];
+        if (chosen) {
+          userIdMap[uid] = chosen === UNLINK_USER_SENTINEL ? null : chosen;
+        }
+      }
       const res = await commitRestoreCandidate(
         item.bundle,
         photos[item.id] || null,
-        resumes[item.id] || null
+        resumes[item.id] || null,
+        userIdMap
       );
       setStatuses((prev) => ({
         ...prev,
@@ -141,11 +158,14 @@ export default function RestoreCandidatesModal({
     }
   };
 
+  const hasUnresolvedMissingUsers = (item: RestoreCandidatePreviewItem) =>
+    item.missing_user_ids.some((uid) => !userResolutions[uid]);
+
   const canRestoreItem = (item: RestoreCandidatePreviewItem) => {
     const st = statuses[item.id]?.state;
     return (
       !item.already_exists &&
-      item.missing_user_ids.length === 0 &&
+      !hasUnresolvedMissingUsers(item) &&
       st !== 'restoring' &&
       st !== 'restored'
     );
@@ -377,7 +397,7 @@ export default function RestoreCandidatesModal({
                 const st = statuses[item.id] || { state: 'idle' };
                 const photoFile = photos[item.id] || null;
                 const resumeFile = resumes[item.id] || null;
-                const blocked = item.already_exists || item.missing_user_ids.length > 0;
+                const unresolvedUsers = hasUnresolvedMissingUsers(item);
                 const disabled = !canRestoreItem(item) || restoringAll;
 
                 return (
@@ -443,11 +463,75 @@ export default function RestoreCandidatesModal({
                       </div>
                     </div>
 
-                    {blocked && (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 space-y-0.5">
-                        {item.conflict_reason && <p><strong>Conflict:</strong> {item.conflict_reason}</p>}
-                        {item.missing_user_ids.length > 0 && (
-                          <p><strong>Missing HR user IDs:</strong> <span className="font-mono">{item.missing_user_ids.join(', ')}</span></p>
+                    {item.conflict_reason && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                        <strong>Conflict:</strong> {item.conflict_reason}
+                      </div>
+                    )}
+
+                    {item.missing_user_ids.length > 0 && st.state !== 'restored' && (
+                      <div
+                        className={`rounded-lg border px-3.5 py-3 text-xs space-y-2.5 ${
+                          unresolvedUsers
+                            ? 'border-amber-200 bg-amber-50/80 text-amber-950'
+                            : 'border-slate-200 bg-slate-50 text-slate-800'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            {unresolvedUsers
+                              ? 'Old HR login ID missing from current database — choose how to resolve:'
+                              : 'Missing HR login ID resolution selected'}
+                          </span>
+                          <span className="text-[11px] opacity-75">
+                            Candidate links stay 100% intact
+                          </span>
+                        </div>
+
+                        <div className="space-y-2">
+                          {item.missing_user_ids.map((uid) => (
+                            <div
+                              key={uid}
+                              className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between rounded-md border border-slate-200/80 bg-white px-3 py-2"
+                            >
+                              <span className="font-mono text-[11px] text-slate-700 break-all">
+                                {uid}
+                              </span>
+                              <select
+                                aria-label={`Resolve missing HR user ${uid}`}
+                                value={userResolutions[uid] || ''}
+                                onChange={(e) =>
+                                  setUserResolutions((prev) => ({
+                                    ...prev,
+                                    [uid]: e.target.value,
+                                  }))
+                                }
+                                className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-slate-500 focus:outline-none sm:max-w-xs"
+                              >
+                                <option value="">Select resolution (required)…</option>
+                                <option value={UNLINK_USER_SENTINEL}>
+                                  Safely leave HR user blank (Recommended if account deleted)
+                                </option>
+                                {availableUsers.length > 0 && (
+                                  <optgroup label="Map to an active HR user">
+                                    {availableUsers.map((u) => (
+                                      <option key={u.id} value={u.id}>
+                                        {u.full_name} · {u.role}
+                                        {u.branch_location ? ` (${u.branch_location})` : ''}
+                                        {!u.is_active ? ' [inactive]' : ''}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                              </select>
+                            </div>
+                          ))}
+                        </div>
+
+                        {item.counts.stage_history > 0 && (
+                          <p className="text-[11px] text-slate-600">
+                            Note: Only <code className="font-mono">stage_history</code> requires a user ID; leaving it blank uses your Admin account for stage history attribution only.
+                          </p>
                         )}
                       </div>
                     )}

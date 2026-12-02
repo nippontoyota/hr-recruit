@@ -72,23 +72,33 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
   const offerWhatsAppFailed = candidate.profile?.raw_data?.offerWhatsAppStatus === 'FAILED';
   const offerWhatsAppError = candidate.profile?.raw_data?.offerWhatsAppError as string | undefined;
   const pipelineReady = blockers.length === 0;
-  const revisedPipelineReady = alreadyOffered && !isHired && nonOfferBlockers.length === 0;
   const offerRevisionCount = Number(candidate.profile?.raw_data?.offerRevisionCount || 0);
   const offerSentAt =
     typeof candidate.profile?.raw_data?.offerLetterSentAt === 'string'
       ? candidate.profile.raw_data.offerLetterSentAt
       : null;
-  const salaryChangedAt =
-    (typeof candidate.salary_data?._edited_at === 'string' && candidate.salary_data._edited_at) ||
-    (typeof candidate.salary_data?._uploaded_at === 'string' && candidate.salary_data._uploaded_at) ||
-    null;
+  const offerSentMs = offerSentAt ? Date.parse(offerSentAt) : Number.NaN;
+  const editedMs =
+    typeof candidate.salary_data?._edited_at === 'string'
+      ? Date.parse(candidate.salary_data._edited_at)
+      : Number.NaN;
+  const uploadedMs =
+    typeof candidate.salary_data?._uploaded_at === 'string'
+      ? Date.parse(candidate.salary_data._uploaded_at)
+      : Number.NaN;
+  const latestSalaryMs = Math.max(
+    Number.isFinite(editedMs) ? editedMs : -1,
+    Number.isFinite(uploadedMs) ? uploadedMs : -1,
+  );
   const salaryUpdatedAfterOffer = Boolean(
     alreadyOffered &&
       !isHired &&
-      offerSentAt &&
-      salaryChangedAt &&
-      Date.parse(salaryChangedAt) > Date.parse(offerSentAt),
+      (candidate.salary_data?._revised_after_offer === true ||
+        (Number.isFinite(offerSentMs) && latestSalaryMs > offerSentMs)),
   );
+  const revisedPipelineReady =
+    alreadyOffered && !isHired && salaryUpdatedAfterOffer && nonOfferBlockers.length === 0;
+  const showRevisedPreview = salaryUpdatedAfterOffer || offerRevisionCount > 0;
   const prevSalarySignatureRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -151,7 +161,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
         salary_data: candidate.salary_data,
         brand: candidate.brand,
       },
-      revised: alreadyOffered,
+      revised: showRevisedPreview,
       ...payloadFromOfferFields(fields),
     });
 
@@ -186,7 +196,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
       cancelled = true;
       controller.abort();
     };
-  }, [candidate.full_name, candidate.position_applied_for, candidate.department, candidate.salary_data, candidate.brand, alreadyOffered, fields]);
+  }, [candidate.full_name, candidate.position_applied_for, candidate.department, candidate.salary_data, candidate.brand, showRevisedPreview, fields]);
 
   useEffect(() => {
     return () => {
@@ -244,6 +254,10 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
   const handleSendOffer = async (revised = false) => {
     if (!candidate.email) {
       toast.error('Candidate does not have an email address on file.');
+      return;
+    }
+    if (revised && !salaryUpdatedAfterOffer) {
+      toast.error('Edit or re-upload the salary sheet before sending a revised offer letter.');
       return;
     }
     const blockersToReport = revised ? nonOfferBlockers : blockers;
@@ -338,6 +352,11 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
         <div className="rounded-lg border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-center text-xs text-sky-950">
           Salary sheet was updated after the previous offer letter was sent. Review the updated preview and click <strong>Send revised OL</strong> to email it.
         </div>
+      )}
+      {user?.role !== 'LOCAL_HR' && alreadyOffered && !isHired && !salaryUpdatedAfterOffer && nonOfferBlockers.length === 0 && (
+        <p className="text-center text-xs text-muted-foreground">
+          <strong>Send revised OL</strong> is disabled until you edit or re-upload the salary sheet.
+        </p>
       )}
       {user?.role !== 'LOCAL_HR' && alreadyOffered && (
         <div className={`rounded-xl border p-4 space-y-2.5 ${offerWhatsAppFailed ? 'border-red-200 bg-red-50/80' : 'border-emerald-200 bg-emerald-50/80'}`}>

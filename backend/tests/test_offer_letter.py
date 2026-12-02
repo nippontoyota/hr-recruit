@@ -334,6 +334,21 @@ def test_send_revised_offer_letter_updates_revision_and_preserves_pipeline(monke
     monkeypatch.setattr(candidates_actions, "_send_offer_whatsapp_intimation", lambda *_args, **_kw: ("SENT", None))
     monkeypatch.setattr(candidates_actions, "to_candidate_out", lambda row, *_args, **_kw: row)
 
+    # Rejects revised=True if salary sheet has not been edited/re-uploaded since the last offer
+    try:
+        candidates_actions.send_offer_letter(
+            cid,
+            candidates_actions.SendOfferLetterRequest(revised=True, gross_salary="16500"),
+            db=db,
+            user=user,
+        )
+        assert False, "Expected HTTPException when salary was not edited after offer"
+    except HTTPException as exc:
+        assert exc.status_code == 400
+        assert "Edit or re-upload the salary sheet" in exc.detail
+
+    # Once salary sheet is updated after offer, sending revised OL succeeds and clears the pending revision flag
+    candidate.salary_data = {**GOOD_SALARY, "_edited_at": "2026-11-02T10:00:00+00:00", "_revised_after_offer": True}
     out = candidates_actions.send_offer_letter(
         cid,
         candidates_actions.SendOfferLetterRequest(revised=True, gross_salary="16500"),
@@ -343,11 +358,24 @@ def test_send_revised_offer_letter_updates_revision_and_preserves_pipeline(monke
 
     assert out.offer_status == "SENT"
     assert out.current_stage == PipelineStage.OFFER_RESPONSE
+    assert "_revised_after_offer" not in out.salary_data
     assert sent_email["subject"].startswith("Revised Offer of Employment - ")
     assert sent_email["pdf_filename"] == "RevisedOfferLetter_NipponToyota.pdf"
     assert profile.raw_data["offerRevisionCount"] == 1
     assert "revisedOfferLetterSentAt" in profile.raw_data
     assert any(getattr(item, "title", None) == "Sent Revised Offer Letter" for item in db.added)
+
+    # Sending another revised OL without editing salary again is rejected
+    try:
+        candidates_actions.send_offer_letter(
+            cid,
+            candidates_actions.SendOfferLetterRequest(revised=True),
+            db=db,
+            user=user,
+        )
+        assert False, "Expected HTTPException until salary is edited again"
+    except HTTPException as exc:
+        assert exc.status_code == 400
 
     # Rejects revised=True if candidate never had a prior offer
     fresh_candidate = SimpleNamespace(
@@ -429,4 +457,23 @@ def test_update_salary_data_recalculates_totals_and_strips_stale_keys(monkeypatc
     assert "Gross Salary" not in out.salary_data
     assert "Conveyance/Performance Allowance" not in out.salary_data
     assert out.salary_data["_edited_by"] == "HO HR"
+    assert out.salary_data["_revised_after_offer"] is True
     assert any(getattr(item, "title", None) == "Salary sheet updated" for item in db.added)
+
+    # Pre-offer edit must not mark _revised_after_offer
+    pre_offer = SimpleNamespace(
+        id=cid,
+        full_name="Pre Offer",
+        current_stage=PipelineStage.SALARY_DETAILS,
+        offer_status=None,
+        profile=None,
+        salary_data=dict(GOOD_SALARY),
+    )
+    monkeypatch.setattr(candidates_actions, "get_candidate_for_user", lambda *_args, **_kw: pre_offer)
+    pre_out = candidates_actions.update_salary_data(
+        cid,
+        candidates_actions.UpdateSalaryDataRequest(basic_da=15000),
+        db=db,
+        user=user,
+    )
+    assert "_revised_after_offer" not in pre_out.salary_data

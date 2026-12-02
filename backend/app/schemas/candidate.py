@@ -434,16 +434,18 @@ class PreFormApplicationData(BaseModel):
         v.validate_select(self.class10Mode, v.STUDY_MODES, "10th mode of study")
 
         if self._any_filled(
-            self.class12School, self.class12Stream, self.class12Percentage, self.class12PassingYear, self.class12Mode
+            self.class12School, self.class12Stream, self.class12Percentage, self.class12PassingYear
         ):
             v.validate_text_field(self.class12School, "12th school name", 2, 150)
             v.validate_text_field(self.class12Stream, "12th stream", 2, 100)
             v.validate_percentage(self.class12Percentage, "12th percentage")
             v.validate_passing_year(self.class12PassingYear, "12th passing year")
             v.validate_select(self.class12Mode, v.STUDY_MODES, "12th mode of study")
+        else:
+            self.class12Mode = ""
 
         if self._any_filled(
-            self.gradCourse, self.gradCollege, self.gradPercentage, self.gradPassingYear, self.gradMode
+            self.gradCourse, self.gradStream, self.gradCollege, self.gradPercentage, self.gradPassingYear
         ):
             v.validate_text_field(self.gradCourse, "Graduation course", 2, 100)
             v.validate_text_field(self.gradCollege, "Graduation college", 2, 100)
@@ -451,13 +453,15 @@ class PreFormApplicationData(BaseModel):
             current_year = datetime.now(timezone.utc).year
             v.validate_passing_year(self.gradPassingYear, "Graduation passing year", max_year=current_year + 4)
             v.validate_select(self.gradMode, v.STUDY_MODES, "Graduation mode of study")
+        else:
+            self.gradMode = ""
 
         if self._any_filled(
             self.postGradCourse,
+            self.postGradStream,
             self.postGradCollege,
             self.postGradPercentage,
             self.postGradPassingYear,
-            self.postGradMode,
         ):
             v.validate_text_field(self.postGradCourse, "Post graduation course", 2, 100)
             v.validate_text_field(self.postGradCollege, "Post graduation college", 2, 100)
@@ -465,6 +469,8 @@ class PreFormApplicationData(BaseModel):
             current_year = datetime.now(timezone.utc).year
             v.validate_passing_year(self.postGradPassingYear, "Post graduation passing year", max_year=current_year + 4)
             v.validate_select(self.postGradMode, v.STUDY_MODES, "Post graduation mode of study")
+        else:
+            self.postGradMode = ""
 
         v.validate_text_field(self.languagesRead, "Languages to read", 2, 200)
         v.validate_text_field(self.languagesWrite, "Languages to write", 2, 200)

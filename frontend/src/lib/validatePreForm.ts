@@ -110,12 +110,11 @@ function class12AnyFilled(data: CandidateFormData): boolean {
     data.class12Stream,
     data.class12Percentage,
     data.class12PassingYear,
-    data.class12Mode,
   );
 }
 
 function gradAnyFilled(data: CandidateFormData): boolean {
-  return anyFilled(data.gradCourse, data.gradStream, data.gradCollege, data.gradPercentage, data.gradPassingYear, data.gradMode);
+  return anyFilled(data.gradCourse, data.gradStream, data.gradCollege, data.gradPercentage, data.gradPassingYear);
 }
 
 function postGradAnyFilled(data: CandidateFormData): boolean {
@@ -125,7 +124,6 @@ function postGradAnyFilled(data: CandidateFormData): boolean {
     data.postGradCollege,
     data.postGradPercentage,
     data.postGradPassingYear,
-    data.postGradMode,
   );
 }
 

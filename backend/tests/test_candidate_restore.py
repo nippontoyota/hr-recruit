@@ -166,3 +166,60 @@ def test_restore_endpoints_require_admin_role():
         assert res_commit.status_code == 403
     finally:
         app.dependency_overrides.clear()
+
+
+def test_restore_single_candidate_unlinks_and_remaps_missing_hr_users():
+    preview_db = _mock_preview_db()
+    preview_db.scalars.return_value.all.side_effect = [[], []]
+    preview = parse_and_preview_restore(preview_db, raw_csv_text=SAMPLE_COMBINED_CSV)
+    bundle = preview["candidates"][0]["bundle"]
+    missing_uid = "2cb9ac3f-4b76-4753-97a5-3b4744da70a7"
+    assert preview["candidates"][0]["missing_user_ids"] == [missing_uid]
+
+    admin_id = UUID("11111111-1111-1111-1111-111111111111")
+
+    # 1. Unlinking sets nullable user FKs to None and uses actor_user_id only for NOT NULL stage_history
+    db_unlink = MagicMock()
+    db_unlink.scalar.side_effect = [None, None]
+    db_unlink.scalars.return_value.all.return_value = [admin_id]
+    db_unlink.get_bind.return_value = SimpleNamespace(dialect=SimpleNamespace(name="sqlite"))
+
+    out_unlink = asyncio.run(
+        restore_single_candidate(
+            db_unlink,
+            bundle=bundle,
+            actor_user_id=admin_id,
+            user_id_map={missing_uid: None},
+        )
+    )
+    assert out_unlink["status"] == "restored"
+    added_objs = [call.args[0] for call in db_unlink.add.call_args_list]
+    cand_obj = next(o for o in added_objs if o.__class__.__name__ == "Candidate")
+    sh_obj = next(o for o in added_objs if o.__class__.__name__ == "StageHistory")
+    comm_obj = next(o for o in added_objs if o.__class__.__name__ == "Communication")
+    assert cand_obj.assigned_hr_user_id is None
+    assert comm_obj.created_by is None
+    assert sh_obj.changed_by_user_id == admin_id
+    assert any(getattr(o, "title", None) == "Candidate record restored" for o in added_objs)
+
+    # 2. Mapping replaces missing UUID with a chosen active user UUID
+    replacement_id = UUID("22222222-2222-2222-2222-222222222222")
+    db_remap = MagicMock()
+    db_remap.scalar.side_effect = [None, None]
+    db_remap.scalars.return_value.all.return_value = [replacement_id]
+    db_remap.get_bind.return_value = SimpleNamespace(dialect=SimpleNamespace(name="sqlite"))
+
+    out_remap = asyncio.run(
+        restore_single_candidate(
+            db_remap,
+            bundle=bundle,
+            actor_user_id=admin_id,
+            user_id_map={missing_uid: str(replacement_id)},
+        )
+    )
+    assert out_remap["status"] == "restored"
+    added_remap = [call.args[0] for call in db_remap.add.call_args_list]
+    cand_remap = next(o for o in added_remap if o.__class__.__name__ == "Candidate")
+    sh_remap = next(o for o in added_remap if o.__class__.__name__ == "StageHistory")
+    assert cand_remap.assigned_hr_user_id == replacement_id
+    assert sh_remap.changed_by_user_id == replacement_id

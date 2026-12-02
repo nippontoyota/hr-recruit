@@ -969,6 +969,45 @@ def _send_offer_whatsapp_intimation(
 
     return status.value, error
 
+def _parse_iso_dt(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _has_prior_offer(candidate: Candidate) -> bool:
+    prior_status = str(getattr(candidate, "offer_status", "") or "").upper()
+    profile = getattr(candidate, "profile", None)
+    prior_issued = bool(profile and (getattr(profile, "raw_data", None) or {}).get("offerLetterIssued"))
+    return prior_status in {"SENT", "ACCEPTED", "DECLINED"} or prior_issued
+
+
+def _salary_updated_after_offer(candidate: Candidate) -> bool:
+    salary = getattr(candidate, "salary_data", None)
+    if not isinstance(salary, dict) or not salary:
+        return False
+    if salary.get("_revised_after_offer") is True:
+        return True
+    profile = getattr(candidate, "profile", None)
+    raw = (getattr(profile, "raw_data", None) or {}) if profile else {}
+    sent_dt = _parse_iso_dt(raw.get("offerLetterSentAt"))
+    if sent_dt is None:
+        return False
+    salary_dts = [
+        dt
+        for dt in (
+            _parse_iso_dt(salary.get("_edited_at")),
+            _parse_iso_dt(salary.get("_uploaded_at")),
+        )
+        if dt is not None
+    ]
+    return any(dt > sent_dt for dt in salary_dts)
+
+
 @router.post("/{id}/offer-letter/send", response_model=CandidateOut)
 def send_offer_letter(
     id: UUID,
@@ -984,12 +1023,15 @@ def send_offer_letter(
             detail="Offer cannot be sent after the candidate is hired.",
         )
     if is_revised:
-        prior_status = str(getattr(row, "offer_status", "") or "").upper()
-        prior_issued = bool(row.profile and (row.profile.raw_data or {}).get("offerLetterIssued"))
-        if prior_status not in {"SENT", "ACCEPTED", "DECLINED"} and not prior_issued:
+        if not _has_prior_offer(row):
             raise HTTPException(
                 status_code=400,
                 detail="Send the initial offer letter before sending a revised offer letter.",
+            )
+        if not _salary_updated_after_offer(row):
+            raise HTTPException(
+                status_code=400,
+                detail="Edit or re-upload the salary sheet before sending a revised offer letter.",
             )
 
     missing = offer_blockers(
@@ -1142,6 +1184,11 @@ def send_offer_letter(
     if offer.get("joining_date"):
         existing_raw["dateOfJoining"] = offer["joining_date"]
     row.profile.raw_data = existing_raw
+
+    if isinstance(row.salary_data, dict) and "_revised_after_offer" in row.salary_data:
+        cleared_salary = dict(row.salary_data)
+        cleared_salary.pop("_revised_after_offer", None)
+        row.salary_data = cleared_salary
 
     db.commit()
     db.refresh(row)
@@ -1299,6 +1346,11 @@ def update_salary_data(
     error = validate_package(cleaned)
     if error:
         raise HTTPException(status_code=400, detail=error)
+
+    if _has_prior_offer(row):
+        cleaned["_revised_after_offer"] = True
+    else:
+        cleaned.pop("_revised_after_offer", None)
 
     row.salary_data = cleaned
     db.add(
@@ -1569,11 +1621,14 @@ def _selected_after_ho_interviews(db: Session) -> set[UUID]:
 
 def _apply_salary(db: Session, candidate: Candidate, record: dict, user: User) -> None:
     uploaded_at = datetime.now(timezone.utc).isoformat()
-    candidate.salary_data = {
+    next_salary = {
         **record,
         "_uploaded_by": user.full_name,
         "_uploaded_at": uploaded_at,
     }
+    if _has_prior_offer(candidate):
+        next_salary["_revised_after_offer"] = True
+    candidate.salary_data = next_salary
     if candidate.current_stage == PipelineStage.CSS:
         transition(
             db,
