@@ -17,7 +17,7 @@ export function RichTextEditor({ value, onChange, className = '' }: RichTextEdit
       Link.configure({
         openOnClick: false,
         HTMLAttributes: {
-          class: 'text-info underline hover:text-info/80',
+          class: 'text-info underline underline-offset-2 break-all hover:text-info/80',
         },
       }),
     ],
@@ -27,7 +27,7 @@ export function RichTextEditor({ value, onChange, className = '' }: RichTextEdit
     },
     editorProps: {
       attributes: {
-        class: 'prose prose-sm max-w-none focus:outline-none min-h-[200px] p-4 text-sm text-text-primary',
+        class: 'max-w-none min-w-0 break-words [overflow-wrap:anywhere] focus:outline-none min-h-[200px] p-4 text-sm text-text-primary [&_a]:break-all [&_p]:mb-2 [&_p:last-child]:mb-0 [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:font-semibold [&_h3]:text-text-primary [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-text-primary',
       },
     },
   });
@@ -55,7 +55,7 @@ export function RichTextEditor({ value, onChange, className = '' }: RichTextEdit
   }
 
   return (
-    <div className={`flex flex-col overflow-hidden rounded-lg border border-border bg-surface ${className}`}>
+    <div className={`flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface ${className}`}>
       <div className="flex flex-wrap items-center gap-1 border-b border-border bg-surface-hover p-1.5">
         <button
           type="button"
@@ -111,7 +111,7 @@ export function RichTextEditor({ value, onChange, className = '' }: RichTextEdit
           <Unlink className="h-4 w-4" />
         </button>
       </div>
-      <EditorContent editor={editor} className="cursor-text prose-ul:list-disc prose-ul:ml-4 prose-ol:list-decimal prose-ol:ml-4" onClick={() => editor.commands.focus()} />
+      <EditorContent editor={editor} className="min-w-0 cursor-text [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5" onClick={() => editor.commands.focus()} />
     </div>
   );
 }

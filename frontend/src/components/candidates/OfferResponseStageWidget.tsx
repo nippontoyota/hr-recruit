@@ -103,7 +103,7 @@ export function OfferResponseStageWidget({ candidate, onUpdate, isReadOnly = fal
   };
 
   return (
-    <section className="rounded-xl border border-info/20 bg-info/5 p-5 sm:p-6" aria-labelledby="offer-response-title">
+    <section className="min-w-0 rounded-xl border border-info/20 bg-info/5 p-5 sm:p-6" aria-labelledby="offer-response-title">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-info">Offer response</p>
@@ -167,7 +167,7 @@ export function OfferResponseStageWidget({ candidate, onUpdate, isReadOnly = fal
       )}
 
       {candidate.offer_status === 'ACCEPTED' && (
-        <div className="mt-6 rounded-xl border border-success/25 bg-success/5 p-5 sm:p-6" aria-labelledby="acceptance-email-title">
+        <div className="mt-6 min-w-0 rounded-xl border border-success/25 bg-success/5 p-5 sm:p-6" aria-labelledby="acceptance-email-title">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-2 text-success">
@@ -202,9 +202,9 @@ export function OfferResponseStageWidget({ candidate, onUpdate, isReadOnly = fal
             </div>
           )}
 
-          <div className="mt-5 rounded-lg border border-border bg-surface p-4 text-sm text-text-secondary">
+          <div className="mt-5 min-w-0 overflow-hidden rounded-lg border border-border bg-surface p-4 text-sm text-text-secondary">
             <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">To</p>
-            <p className="mt-1 font-medium text-text-primary">{candidate.email || 'Candidate email missing'}</p>
+            <p className="mt-1 break-all font-medium text-text-primary">{candidate.email || 'Candidate email missing'}</p>
             
             <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Subject</p>
             {isEditingEmail ? (
@@ -215,10 +215,10 @@ export function OfferResponseStageWidget({ candidate, onUpdate, isReadOnly = fal
                 placeholder="Email subject"
               />
             ) : (
-              <p className="mt-1 font-semibold text-text-primary">{emailSubject || 'Loading subject...'}</p>
+              <p className="mt-1 break-words font-semibold text-text-primary">{emailSubject || 'Loading subject...'}</p>
             )}
 
-            <div className="mt-4 border-t border-border pt-4">
+            <div className="mt-4 min-w-0 border-t border-border pt-4">
               {isEditingEmail ? (
                 <RichTextEditor value={emailBody} onChange={setEmailBody} className="mt-2" />
               ) : previewLoading ? (
@@ -227,7 +227,7 @@ export function OfferResponseStageWidget({ candidate, onUpdate, isReadOnly = fal
                 </div>
               ) : (
                 <div 
-                  className="prose prose-sm max-w-none text-text-secondary leading-6 prose-ul:list-disc prose-ul:ml-4 prose-ol:list-decimal prose-ol:ml-4 prose-strong:text-text-primary"
+                  className="max-w-none min-w-0 break-words [overflow-wrap:anywhere] text-text-secondary leading-6 [&_a]:break-all [&_a]:text-info [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:text-info/80 [&_p]:mb-2 [&_p:last-child]:mb-0 [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:font-semibold [&_h3]:text-text-primary [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-text-primary"
                   dangerouslySetInnerHTML={{ __html: emailBody || '<p>Loading preview...</p>' }} 
                 />
               )}
