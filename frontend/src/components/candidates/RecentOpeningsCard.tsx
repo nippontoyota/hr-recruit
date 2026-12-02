@@ -6,6 +6,8 @@ import {
   Trash2,
   Sparkles,
   ChevronDown,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Input, Modal, Select } from '../ui';
@@ -90,6 +92,7 @@ export function RecentOpeningsCard() {
   const [openings, setOpenings] = useState<JobOpening[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [isOpeningsVisible, setIsOpeningsVisible] = useState<boolean>(false);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -214,6 +217,7 @@ export function RecentOpeningsCard() {
       } else {
         const created = await createOpening(payload);
         setOpenings((prev) => [created, ...prev]);
+        setIsOpeningsVisible(true);
         toast.success('Opening added');
       }
       setFormOpen(false);
@@ -240,14 +244,14 @@ export function RecentOpeningsCard() {
     }
   }
 
-  function renderOpeningCard(row: JobOpening, animateDelay = 0) {
+  function renderOpeningCard(row: JobOpening, animateDelay = 0, animateEntry = false) {
     const tone = getOpeningTone(row.department);
     return (
       <motion.div
         key={row.id}
-        initial={reduceMotion || animateDelay === 0 ? false : { opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={reduceMotion ? { duration: 0.01 } : { duration: 0.22, delay: animateDelay, ease: [0.22, 1, 0.36, 1] }}
+        initial={reduceMotion || (!animateEntry && animateDelay === 0) ? false : { opacity: 0, y: 8, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={reduceMotion ? { duration: 0.01 } : { duration: 0.24, delay: animateDelay, ease: [0.22, 1, 0.36, 1] }}
         title={`${row.position} · ${row.department} · ${formatBranchName(row.location)}`}
         className={`group flex min-h-[88px] flex-col justify-between rounded-xl border px-4 py-3.5 shadow-2xs transition-colors duration-150 ${tone.card}`}
       >
@@ -295,8 +299,8 @@ export function RecentOpeningsCard() {
   }
 
   return (
-    <section aria-labelledby="active-openings-heading" className="mx-auto w-full max-w-3xl space-y-3">
-      <div className="flex items-center justify-between gap-3 px-0.5">
+    <section aria-labelledby="active-openings-heading" className="mx-auto w-full max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
         <div className="flex items-center gap-2">
           <h2 id="active-openings-heading" className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Openings
@@ -307,95 +311,149 @@ export function RecentOpeningsCard() {
             </span>
           )}
         </div>
-        {canManage && (
-          <button
+        <div className="flex items-center gap-2">
+          <motion.button
             type="button"
-            onClick={openCreate}
-            className="inline-flex h-9 items-center rounded-sm bg-blue-600 px-4 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 active:scale-[0.98] cursor-pointer"
+            whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+            onClick={() => setIsOpeningsVisible((prev) => !prev)}
+            aria-expanded={isOpeningsVisible}
+            aria-controls="openings-panel"
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+              isOpeningsVisible
+                ? 'border-slate-300 bg-slate-100/90 text-slate-800 hover:bg-slate-200/70'
+                : 'border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+            }`}
           >
-            Post an Opening
-          </button>
-        )}
-      </div>
-
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-[88px] rounded-xl border border-slate-200/80 bg-slate-50/70 animate-pulse"
-            />
-          ))}
-        </div>
-      ) : loadError ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-amber-200 bg-amber-50/60 px-6 py-6 text-center text-sm text-amber-950">
-          <p className="font-semibold">Could not load openings</p>
-          <p className="mt-0.5 text-xs text-amber-800">{loadError}</p>
-          <button
-            type="button"
-            onClick={retryLoad}
-            className="mt-3 rounded-sm border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50 transition-colors cursor-pointer"
-          >
-            Retry
-          </button>
-        </div>
-      ) : openings.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-7 text-center text-sm text-slate-500">
-          <Sparkles className="mb-2 h-5 w-5 text-slate-400" />
-          <p className="font-medium text-slate-700">No active openings posted yet</p>
-          <p className="mt-0.5 text-xs text-slate-500">Post a role above to share current hiring slots across branches.</p>
-        </div>
-      ) : (
-        <div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {primaryOpenings.map((row) => renderOpeningCard(row))}
-          </div>
-
-          <AnimatePresence initial={false}>
-            {isExpanded && extraOpenings.length > 0 && (
-              <motion.div
-                key="extra-openings"
-                initial={reduceMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                transition={reduceMotion ? { duration: 0.01 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="overflow-hidden"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3.5">
-                  {extraOpenings.map((row, idx) =>
-                    renderOpeningCard(row, Math.min((idx + 1) * 0.035, 0.14)),
-                  )}
-                </div>
-              </motion.div>
+            {isOpeningsVisible ? (
+              <EyeOff className="h-3.5 w-3.5 text-slate-500" />
+            ) : (
+              <Eye className="h-3.5 w-3.5 text-slate-500" />
             )}
-          </AnimatePresence>
-
-          {extraOpenings.length > 0 && (
-            <div className="text-center pt-3">
-              <motion.button
-                type="button"
-                whileTap={reduceMotion ? undefined : { scale: 0.97 }}
-                onClick={() => setIsExpanded((prev) => !prev)}
-                aria-expanded={isExpanded}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-full transition-colors cursor-pointer"
-              >
-                <motion.span
-                  animate={{ rotate: isExpanded ? 180 : 0 }}
-                  transition={reduceMotion ? { duration: 0.01 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                  className="inline-flex"
-                >
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </motion.span>
-                <span>
-                  {isExpanded
-                    ? 'Show fewer'
-                    : `Show all ${openings.length} (+${extraOpenings.length})`}
-                </span>
-              </motion.button>
-            </div>
+            <span>{isOpeningsVisible ? 'Hide' : 'Show'}</span>
+            <motion.span
+              animate={{ rotate: isOpeningsVisible ? 180 : 0 }}
+              transition={reduceMotion ? { duration: 0.01 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="inline-flex text-slate-400"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </motion.span>
+          </motion.button>
+          {canManage && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex h-9 items-center rounded-sm bg-blue-600 px-4 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 active:scale-[0.98] cursor-pointer"
+            >
+              Post an Opening
+            </button>
           )}
         </div>
-      )}
+      </div>
+
+      <AnimatePresence initial={false}>
+        {isOpeningsVisible && (
+          <motion.div
+            id="openings-panel"
+            key="openings-panel"
+            initial={reduceMotion ? false : { height: 0, opacity: 0, y: -6 }}
+            animate={{ height: 'auto', opacity: 1, y: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0, y: -4 }}
+            transition={
+              reduceMotion
+                ? { duration: 0.01 }
+                : {
+                    height: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
+                    opacity: { duration: 0.22, ease: 'easeOut' },
+                    y: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
+                  }
+            }
+            className="overflow-hidden"
+          >
+            <div className="pt-3">
+              {loading ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="h-[88px] rounded-xl border border-slate-200/80 bg-slate-50/70 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : loadError ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-amber-200 bg-amber-50/60 px-6 py-6 text-center text-sm text-amber-950">
+                  <p className="font-semibold">Could not load openings</p>
+                  <p className="mt-0.5 text-xs text-amber-800">{loadError}</p>
+                  <button
+                    type="button"
+                    onClick={retryLoad}
+                    className="mt-3 rounded-sm border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50 transition-colors cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : openings.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-7 text-center text-sm text-slate-500">
+                  <Sparkles className="mb-2 h-5 w-5 text-slate-400" />
+                  <p className="font-medium text-slate-700">No active openings posted yet</p>
+                  <p className="mt-0.5 text-xs text-slate-500">Post a role above to share current hiring slots across branches.</p>
+                </div>
+              ) : (
+                <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {primaryOpenings.map((row, idx) =>
+                      renderOpeningCard(row, Math.min(idx * 0.04, 0.12), true),
+                    )}
+                  </div>
+
+                  <AnimatePresence initial={false}>
+                    {isExpanded && extraOpenings.length > 0 && (
+                      <motion.div
+                        key="extra-openings"
+                        initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                        transition={reduceMotion ? { duration: 0.01 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3.5">
+                          {extraOpenings.map((row, idx) =>
+                            renderOpeningCard(row, Math.min((idx + 1) * 0.035, 0.14), true),
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {extraOpenings.length > 0 && (
+                    <div className="text-center pt-3">
+                      <motion.button
+                        type="button"
+                        whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+                        onClick={() => setIsExpanded((prev) => !prev)}
+                        aria-expanded={isExpanded}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-full transition-colors cursor-pointer"
+                      >
+                        <motion.span
+                          animate={{ rotate: isExpanded ? 180 : 0 }}
+                          transition={reduceMotion ? { duration: 0.01 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                          className="inline-flex"
+                        >
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </motion.span>
+                        <span>
+                          {isExpanded
+                            ? 'Show fewer'
+                            : `Show all ${openings.length} (+${extraOpenings.length})`}
+                        </span>
+                      </motion.button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Edit/Add Modal */}
       <Modal

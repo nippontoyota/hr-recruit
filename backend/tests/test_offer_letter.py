@@ -214,6 +214,44 @@ def test_head_office_forwarding_email_includes_branch_name():
     assert "Talent Acquisition Team<br>Nippon Toyota</p>" in body_html
 
 
+def test_head_office_forwarding_email_includes_branch_and_role():
+    candidate = SimpleNamespace(
+        full_name="Rahul V",
+        branch_location="Muvattupuzha",
+        position_applied_for="Senior General Technician",
+    )
+    subject, body_html, preview = _head_office_forwarding_email_content(candidate)
+    assert subject == "Update Regarding Interview – Nippon Toyota Muvattupuzha"
+    assert (
+        "attend the interview at Nippon Toyota Muvattupuzha for the role of <strong>Senior General Technician</strong>."
+        in body_html
+    )
+    assert "for the role of Senior General Technician" in preview
+
+
+def test_head_office_forwarding_email_ignores_unknown_role_and_falls_back_to_raw_data():
+    unset_candidate = SimpleNamespace(
+        full_name="Anu Nithin",
+        branch_location="Muvattupuzha",
+        position_applied_for="Unknown",
+        profile=None,
+    )
+    _, unset_html, unset_preview = _head_office_forwarding_email_content(unset_candidate)
+    assert "Unknown" not in unset_html
+    assert "for the role of" not in unset_html
+    assert "for the role of" not in unset_preview
+
+    raw_candidate = SimpleNamespace(
+        full_name="Anu Nithin",
+        branch_location="Muvattupuzha",
+        position_applied_for="Unknown",
+        profile=SimpleNamespace(raw_data={"positionAppliedFor": "Service Advisor <HO>"}),
+    )
+    _, raw_html, raw_preview = _head_office_forwarding_email_content(raw_candidate)
+    assert "for the role of <strong>Service Advisor &lt;HO&gt;</strong>." in raw_html
+    assert "for the role of Service Advisor <HO>" in raw_preview
+
+
 def test_head_office_forwarding_email_records_failure_for_retry(monkeypatch):
     db = _FakeDb()
     candidate = SimpleNamespace(id=uuid4(), full_name="Anu Nithin", email="anu@example.com", profile=None)

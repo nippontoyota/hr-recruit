@@ -797,16 +797,32 @@ def _candidate_branch_brand_label(candidate: Candidate) -> str:
     return f"{brand} {branch}"
 
 
+_UNSET_ROLE_LABELS = {"", "unknown", "unknown position", "the applied"}
+
+
+def _candidate_role_label(candidate: Candidate) -> str | None:
+    profile = getattr(candidate, "profile", None)
+    raw_data = getattr(profile, "raw_data", None) if profile else None
+    raw_role = raw_data.get("positionAppliedFor") if isinstance(raw_data, dict) else None
+    for val in (getattr(candidate, "position_applied_for", None), raw_role):
+        text = str(val or "").strip()
+        if text and text.casefold() not in _UNSET_ROLE_LABELS:
+            return text
+    return None
+
+
 def _head_office_forwarding_email_content(candidate: Candidate) -> tuple[str, str, str]:
     name = escape(getattr(candidate, "full_name", None) or "Candidate")
     brand_name = _candidate_brand_label(candidate)
     branch_brand_name = _candidate_branch_brand_label(candidate)
+    role = _candidate_role_label(candidate)
+    role_suffix = f" for the role of <strong>{escape(role)}</strong>" if role else ""
     subject = f"Update Regarding Interview – {branch_brand_name}"
     body_html = f"""
     <html>
       <body style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.55;">
         <p>Dear {name},</p>
-        <p>Thank you for taking the time to attend the interview at {escape(branch_brand_name)}.</p>
+        <p>Thank you for taking the time to attend the interview at {escape(branch_brand_name)}{role_suffix}.</p>
         <p>We are pleased to inform you that you have been shortlisted for the next stage of our selection process, and your application has been forwarded to our Head Office for further review.</p>
         <p>Further details regarding the upcoming steps in the selection process will be communicated to you by the {brand_name} Head Office Team within the next five working days.</p>
         <p>We appreciate your interest in joining {brand_name} and look forward to staying in touch with you.</p>
@@ -815,9 +831,10 @@ def _head_office_forwarding_email_content(candidate: Candidate) -> tuple[str, st
       </body>
     </html>
     """
+    preview_role = f" for the role of {role}" if role else ""
     preview = (
         f"Dear {getattr(candidate, 'full_name', None) or 'Candidate'},\n\n"
-        f"Your {brand_name} application has been forwarded to the {brand_name} Head Office for further review.\n"
+        f"Your {brand_name} application{preview_role} has been forwarded to the {brand_name} Head Office for further review.\n"
         "Further selection details will be communicated within the next five working days."
     )
     return subject, body_html, preview
