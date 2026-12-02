@@ -37,11 +37,12 @@ const FIELD_LABELS: { key: keyof OfferLetterFields; label: string; type?: string
 
 export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidgetProps) {
   const { user } = useAuth();
-  const [sendingOffer, setSendingOffer] = useState(false);
+  const [sendingKind, setSendingKind] = useState<'initial' | 'revised' | null>(null);
+  const sendingOffer = sendingKind !== null;
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState(true);
   const [editing, setEditing] = useState(false);
-  const [showSendConfirm, setShowSendConfirm] = useState(false);
+  const [sendConfirmKind, setSendConfirmKind] = useState<'initial' | 'revised' | null>(null);
   const [showWhatsAppConfirm, setShowWhatsAppConfirm] = useState(false);
   const [showWhatsAppFailure, setShowWhatsAppFailure] = useState(false);
   const [whatsAppFailure, setWhatsAppFailure] = useState<string | null>(null);
@@ -64,8 +65,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
     blockers.includes('already offered') ||
     candidate.offer_status === 'SENT' ||
     candidate.offer_status === 'ACCEPTED' ||
-    candidate.offer_status === 'DECLINED' ||
-    Boolean(candidate.profile?.raw_data?.offerLetterIssued);
+    candidate.offer_status === 'DECLINED';
   const isHired = candidate.current_stage === 'HIRED';
   const nonOfferBlockers = blockers.filter((b) => b !== 'already offered');
   const offerWhatsAppSent = candidate.profile?.raw_data?.offerWhatsAppStatus === 'SENT';
@@ -98,6 +98,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
   );
   const revisedPipelineReady =
     alreadyOffered && !isHired && salaryUpdatedAfterOffer && nonOfferBlockers.length === 0;
+  const hasRevisedFlow = alreadyOffered && !isHired && (salaryUpdatedAfterOffer || offerRevisionCount > 0);
   const showRevisedPreview = salaryUpdatedAfterOffer || offerRevisionCount > 0;
   const prevSalarySignatureRef = useRef<string | null>(null);
 
@@ -274,7 +275,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
       return;
     }
     try {
-      setSendingOffer(true);
+      setSendingKind(revised ? 'revised' : 'initial');
       const payload = {
         ...payloadFromOfferFields(fields),
         ...(revised ? { revised: true } : {}),
@@ -297,7 +298,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
     } catch (error: unknown) {
       toast.error(extractError(error, revised ? 'Failed to send revised offer letter.' : 'Failed to send offer letter.'));
     } finally {
-      setSendingOffer(false);
+      setSendingKind(null);
     }
   };
 
@@ -335,16 +336,21 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
           <Pencil className="h-4 w-4 mr-2" />
           Edit letter
         </Button>
-        {user?.role !== 'LOCAL_HR' && !alreadyOffered && (
-          <Button onClick={() => setShowSendConfirm(true)} disabled={sendingOffer || !ready || !pipelineReady} className="w-full sm:w-auto">
-            {sendingOffer ? <LoadingSpinner className="h-4 w-4 mr-2" /> : <Mail className="h-4 w-4 mr-2" />}
-            {sendingOffer ? 'Sending…' : 'Send offer letter'}
+        {user?.role !== 'LOCAL_HR' && (
+          <Button onClick={() => setSendConfirmKind('initial')} disabled={sendingOffer || !ready || !pipelineReady || alreadyOffered} className="w-full sm:w-auto">
+            {sendingKind === 'initial' ? <LoadingSpinner className="h-4 w-4 mr-2" /> : <Mail className="h-4 w-4 mr-2" />}
+            {sendingKind === 'initial' ? 'Sending…' : 'Send offer letter'}
           </Button>
         )}
-        {user?.role !== 'LOCAL_HR' && alreadyOffered && !isHired && (
-          <Button onClick={() => setShowSendConfirm(true)} disabled={sendingOffer || !ready || !revisedPipelineReady} className="w-full sm:w-auto">
-            {sendingOffer ? <LoadingSpinner className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-            {sendingOffer ? 'Sending…' : 'Send revised OL'}
+        {user?.role !== 'LOCAL_HR' && hasRevisedFlow && (
+          <Button
+            variant={revisedPipelineReady ? 'primary' : 'secondary'}
+            onClick={() => setSendConfirmKind('revised')}
+            disabled={sendingOffer || !ready || !revisedPipelineReady}
+            className="w-full sm:w-auto"
+          >
+            {sendingKind === 'revised' ? <LoadingSpinner className="h-4 w-4 mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            {sendingKind === 'revised' ? 'Sending…' : 'Send revised OL'}
           </Button>
         )}
       </div>
@@ -353,9 +359,9 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
           Salary sheet was updated after the previous offer letter was sent. Review the updated preview and click <strong>Send revised OL</strong> to email it.
         </div>
       )}
-      {user?.role !== 'LOCAL_HR' && alreadyOffered && !isHired && !salaryUpdatedAfterOffer && nonOfferBlockers.length === 0 && (
+      {user?.role !== 'LOCAL_HR' && hasRevisedFlow && !salaryUpdatedAfterOffer && nonOfferBlockers.length === 0 && (
         <p className="text-center text-xs text-muted-foreground">
-          <strong>Send revised OL</strong> is disabled until you edit or re-upload the salary sheet.
+          <strong>Send revised OL</strong> is disabled until you edit or re-upload the salary sheet again.
         </p>
       )}
       {user?.role !== 'LOCAL_HR' && alreadyOffered && (
@@ -395,7 +401,7 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
             <p>Missing offer fields: {Object.keys(offerFieldErrors(fields)).map(k => FIELD_LABELS.find(f => f.key === k)?.label || k).join(', ')}</p>
           </div>
         ) : null
-      ) : !isHired ? (
+      ) : hasRevisedFlow ? (
         nonOfferBlockers.length > 0 ? (
           <div className="text-sm text-amber-950 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             <p className="font-semibold">Revised offer cannot be sent yet</p>
@@ -447,20 +453,20 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
       </Modal>
 
       <Modal
-        isOpen={showSendConfirm}
-        onClose={() => setShowSendConfirm(false)}
-        title={alreadyOffered ? 'Send revised offer letter' : 'Send offer letter'}
+        isOpen={sendConfirmKind !== null}
+        onClose={() => setSendConfirmKind(null)}
+        title={sendConfirmKind === 'revised' ? 'Send revised offer letter' : 'Send offer letter'}
         description="Confirm the external communication before sending."
         size="sm"
       >
         <div className="space-y-4 p-6">
           <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground space-y-2">
             <p>
-              {alreadyOffered ? 'Send a revised offer letter for ' : 'Send the offer letter for '}
+              {sendConfirmKind === 'revised' ? 'Send a revised offer letter for ' : 'Send the offer letter for '}
               <strong className="text-foreground">{candidate.full_name}</strong> to{' '}
               <strong className="text-foreground">{candidate.email}</strong>.
             </p>
-            {alreadyOffered ? (
+            {sendConfirmKind === 'revised' ? (
               <p>
                 This emails the updated <strong>REVISED OFFER OF APPOINTMENT</strong> PDF ({fields.designation || candidate.position_applied_for}, gross ₹{fields.gross_salary || '—'}/mo, join by {fields.joining_date ? formatOfferJoinDate(fields.joining_date) : '—'}) and sets offer response status back to awaiting reply.
               </p>
@@ -471,10 +477,10 @@ export function FinalApprovalWidget({ candidate, onUpdate }: FinalApprovalWidget
             )}
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
-            <Button variant="secondary" onClick={() => setShowSendConfirm(false)}>Review again</Button>
-            <Button onClick={() => { setShowSendConfirm(false); void handleSendOffer(alreadyOffered); }} isLoading={sendingOffer}>
-              {alreadyOffered ? <RefreshCw className="mr-2 h-4 w-4" /> : <Mail className="mr-2 h-4 w-4" />}
-              {alreadyOffered ? 'Send revised OL' : 'Send offer letter'}
+            <Button variant="secondary" onClick={() => setSendConfirmKind(null)}>Review again</Button>
+            <Button onClick={() => { const isRevisedSend = sendConfirmKind === 'revised'; setSendConfirmKind(null); void handleSendOffer(isRevisedSend); }} isLoading={sendingOffer}>
+              {sendConfirmKind === 'revised' ? <RefreshCw className="mr-2 h-4 w-4" /> : <Mail className="mr-2 h-4 w-4" />}
+              {sendConfirmKind === 'revised' ? 'Send revised OL' : 'Send offer letter'}
             </Button>
           </div>
         </div>

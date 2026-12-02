@@ -981,9 +981,7 @@ def _parse_iso_dt(value: object) -> datetime | None:
 
 def _has_prior_offer(candidate: Candidate) -> bool:
     prior_status = str(getattr(candidate, "offer_status", "") or "").upper()
-    profile = getattr(candidate, "profile", None)
-    prior_issued = bool(profile and (getattr(profile, "raw_data", None) or {}).get("offerLetterIssued"))
-    return prior_status in {"SENT", "ACCEPTED", "DECLINED"} or prior_issued
+    return prior_status in {"SENT", "ACCEPTED", "DECLINED"}
 
 
 def _salary_updated_after_offer(candidate: Candidate) -> bool:

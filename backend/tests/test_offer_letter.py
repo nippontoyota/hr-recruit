@@ -377,13 +377,14 @@ def test_send_revised_offer_letter_updates_revision_and_preserves_pipeline(monke
     except HTTPException as exc:
         assert exc.status_code == 400
 
-    # Rejects revised=True if candidate never had a prior offer
+    # Rejects revised=True if candidate never had a prior offer (even if CSS checkbox raw_data.offerLetterIssued was checked)
     fresh_candidate = SimpleNamespace(
         id=cid,
         full_name="New Candidate",
         offer_status=None,
         current_stage=PipelineStage.FINAL_APPROVAL,
-        profile=None,
+        salary_data={**GOOD_SALARY, "_edited_at": "2026-11-02T10:00:00+00:00"},
+        profile=SimpleNamespace(candidate_id=cid, raw_data={"offerLetterIssued": True}),
     )
     monkeypatch.setattr(candidates_actions, "get_candidate_for_user", lambda *_args, **_kw: fresh_candidate)
     try:
@@ -396,6 +397,7 @@ def test_send_revised_offer_letter_updates_revision_and_preserves_pipeline(monke
         assert False, "Expected HTTPException when no prior offer exists"
     except HTTPException as exc:
         assert exc.status_code == 400
+        assert "initial offer letter" in exc.detail
 
 
 def test_update_salary_data_recalculates_totals_and_strips_stale_keys(monkeypatch):
