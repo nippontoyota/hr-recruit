@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { ArrowLeft, Pencil, Send, Video, Phone, MoreVertical, Smile, Paperclip, Camera, CheckCheck, Trash2, Link, Loader2 } from 'lucide-react';
+import { ArrowLeft, Pencil, Send, Video, Phone, MoreVertical, Smile, Paperclip, Camera, CheckCheck, Trash2, Link, Loader2, Copy, Check } from 'lucide-react';
 import type { Candidate } from '../../types';
 import { formatTime } from '../../lib/dateTime';
 import { Button, Input, Modal, Select } from '../ui';
@@ -156,6 +156,7 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
   const [draft, setDraft] = useState(vars);
   const [generatingLink, setGeneratingLink] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
   const [showSendConfirm, setShowSendConfirm] = useState(false);
   const [confirmingSend, setConfirmingSend] = useState(false);
   const [whatsAppOpened, setWhatsAppOpened] = useState(false);
@@ -383,10 +384,22 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
     }
   };
 
+  const handleCopyMessage = async () => {
+    const copiedOk = await copyTextToClipboard(message);
+    if (copiedOk) {
+      setCopiedMessage(true);
+      setTimeout(() => setCopiedMessage(false), 2000);
+      toast.success('Call letter message copied');
+    } else {
+      toast.error('Failed to copy call letter message');
+    }
+  };
+
   const persistTemplate = async (next: WhatsAppTemplateVars) => {
     storeTemplateVars(candidate.id, next);
     const saved = await saveWhatsAppTemplate(candidate.id, {
       ...next,
+      onlinePlatform: next.mode === 'ONLINE' ? (next.onlinePlatform || 'GOOGLE_MEET') : '',
       visitDate: toDateInputValue(next.visitDate) || next.visitDate,
     });
     onUpdate?.();
@@ -394,14 +407,19 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
   };
 
   const saveDraft = async () => {
+    const nextMode = draft.mode || 'IN_PERSON';
+    const nextOnlinePlatform = nextMode === 'ONLINE' ? (draft.onlinePlatform || 'GOOGLE_MEET') : 'GOOGLE_MEET';
     const next: WhatsAppTemplateVars = {
       ...draft,
       position: sanitizeWhatsAppPosition(draft.position),
       branchName: draft.branchName.trim(),
       mapsLink: draft.mapsLink.trim(),
       formLink: candidate.share_url || draft.formLink,
-      mode: draft.mode || 'IN_PERSON',
-      meetingLink: (draft.meetingLink || '').trim(),
+      mode: nextMode,
+      onlinePlatform: nextOnlinePlatform,
+      meetingLink: nextMode === 'ONLINE' && nextOnlinePlatform !== 'TELEPHONIC'
+        ? (draft.meetingLink || '').trim()
+        : '',
     };
     setIsSaving(true);
     try {
@@ -501,7 +519,9 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
                 'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
                 vars.mode === 'ONLINE' ? 'bg-blue-100 text-blue-700 border border-blue-200' : 'bg-gray-100 text-gray-700 border border-gray-200'
               )}>
-                {vars.mode === 'ONLINE' ? 'Online' : 'In-Person'}
+                {vars.mode === 'ONLINE'
+                  ? `Online · ${vars.onlinePlatform === 'TELEPHONIC' ? 'Telephonic' : 'Google Meet'}`
+                  : 'In-Person'}
               </span>
             </div>
             <p className="mt-0.5 text-sm text-muted-foreground font-medium">
@@ -609,6 +629,15 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
             disabled={!readyToSend}
             openWhatsAppDisabled={!candidate.phone}
           />
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full gap-1.5"
+            onClick={() => void handleCopyMessage()}
+          >
+            {copiedMessage ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+            {copiedMessage ? 'Copied!' : 'Copy message'}
+          </Button>
           {callLetterNotIssued && whatsAppOpened && (
             <Button
               type="button"
@@ -733,16 +762,59 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
             })}
 
             {draft.mode === 'ONLINE' ? (
-              <div className="sm:col-span-2 space-y-2 rounded-lg border border-border p-3 bg-muted/20">
-                <label className="form-label">Meeting Link (Google Meet, Zoom, Teams, etc.)</label>
-                <Input
-                  placeholder="https://meet.google.com/... (optional: leave empty if sharing shortly)"
-                  value={draft.meetingLink || ''}
-                  onChange={(event) => updateDraft('meetingLink', event.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Enter the meeting URL or leave blank to automatically display: &quot;Joining details will be shared with you shortly.&quot;
-                </p>
+              <div className="sm:col-span-2 space-y-3 rounded-lg border border-border p-3 bg-muted/20">
+                <div className="space-y-1.5">
+                  <label className="form-label mb-0">Online interview option</label>
+                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Online interview option">
+                    <button
+                      type="button"
+                      aria-pressed={draft.onlinePlatform !== 'TELEPHONIC'}
+                      onClick={() => updateDraft('onlinePlatform', 'GOOGLE_MEET')}
+                      className={cn(
+                        'flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer',
+                        draft.onlinePlatform !== 'TELEPHONIC'
+                          ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-2xs ring-1 ring-blue-500/20'
+                          : 'border-border bg-white text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      <Video className="h-3.5 w-3.5 shrink-0" />
+                      <span>Google Meet</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={draft.onlinePlatform === 'TELEPHONIC'}
+                      onClick={() => updateDraft('onlinePlatform', 'TELEPHONIC')}
+                      className={cn(
+                        'flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer',
+                        draft.onlinePlatform === 'TELEPHONIC'
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-2xs ring-1 ring-emerald-500/20'
+                          : 'border-border bg-white text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      <Phone className="h-3.5 w-3.5 shrink-0" />
+                      <span>Telephonic</span>
+                    </button>
+                  </div>
+                </div>
+
+                {draft.onlinePlatform === 'TELEPHONIC' ? (
+                  <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-900">
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span>Telephonic interview selected — candidate will be asked to keep their phone available at the scheduled time.</span>
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="form-label">Google Meet Link <span className="font-normal text-muted-foreground">(optional)</span></label>
+                    <Input
+                      placeholder="https://meet.google.com/... (optional: leave empty if sharing shortly)"
+                      value={draft.meetingLink || ''}
+                      onChange={(event) => updateDraft('meetingLink', event.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Paste the Google Meet URL or leave blank to display: &quot;Joining details will be shared with you shortly.&quot;
+                    </p>
+                  </div>
+                )}
               </div>
             ) : (
               <>

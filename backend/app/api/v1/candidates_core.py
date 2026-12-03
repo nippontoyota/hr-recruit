@@ -210,11 +210,12 @@ def apply_whatsapp_template(
         "touchPoint1",
         "touchPoint2",
         "mode",
+        "onlinePlatform",
         "meetingLink",
     ):
         if vars_in.get(key) not in (None, ""):
             template[key] = vars_in[key]
-        elif key == "meetingLink":
+        elif key in ("meetingLink", "onlinePlatform"):
             template.pop(key, None)
     if template:
         raw_data["whatsapp_template"] = template

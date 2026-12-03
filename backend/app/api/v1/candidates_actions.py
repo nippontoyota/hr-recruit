@@ -511,10 +511,21 @@ def send_whatsapp_invite(
         raise HTTPException(status_code=400, detail="Position is required before sending.")
 
     if is_online:
-        vars_map.setdefault("branchName", "Online")
-        vars_map.setdefault("mapsLink", (vars_map.get("meetingLink") or "Online").strip() or "Online")
-        vars_map.setdefault("meetingPoint", "Online")
-        vars_map.setdefault("touchPoint1", f"Recruiter ({user.full_name or 'HR'})")
+        online_platform = (vars_map.get("onlinePlatform") or "").strip().upper()
+        is_telephonic = online_platform == "TELEPHONIC"
+        channel_label = "Telephonic" if is_telephonic else "Google Meet"
+        if not (vars_map.get("branchName") or "").strip():
+            vars_map["branchName"] = f"Online ({channel_label})"
+        if not (vars_map.get("mapsLink") or "").strip():
+            vars_map["mapsLink"] = (
+                "Telephonic"
+                if is_telephonic
+                else ((vars_map.get("meetingLink") or "").strip() or "Google Meet")
+            )
+        if not (vars_map.get("meetingPoint") or "").strip():
+            vars_map["meetingPoint"] = f"Online ({channel_label})"
+        if not (vars_map.get("touchPoint1") or "").strip():
+            vars_map["touchPoint1"] = f"Recruiter ({user.full_name or 'HR'})"
 
     meeting_point = (vars_map.get("meetingPoint") or "").strip()
     touch_point_1 = (vars_map.get("touchPoint1") or "").strip()

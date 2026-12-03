@@ -1034,6 +1034,7 @@ class WhatsAppTemplateSave(BaseModel):
     touchPoint1: str | None = None
     touchPoint2: str | None = None
     mode: str | None = None
+    onlinePlatform: str | None = None
     meetingLink: str | None = None
 
 

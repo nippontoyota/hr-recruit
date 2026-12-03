@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   BadgeCheck,
   Camera,
+  Check,
   CheckCheck,
+  Copy,
   MoreVertical,
   Paperclip,
   Phone,
@@ -25,8 +27,9 @@ import {
   isWhatsAppUrl,
   openWhatsAppChat,
   splitMessageLinks,
+  type OnlineInterviewChannel,
 } from '../../lib/whatsappTemplate';
-import { extractError } from '../../lib/utils';
+import { copyTextToClipboard, extractError } from '../../lib/utils';
 import { formatDate, formatTime } from '../../lib/dateTime';
 import { useAuth } from '../../auth';
 import { riverLogo, toyotaHrProfile } from '../../assets';
@@ -86,16 +89,36 @@ function toIso(value: string) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+function parseOnlineSchedule(
+  mode: InterviewMode | null | undefined,
+  locationOrLink: string | null | undefined,
+): { platform: OnlineInterviewChannel | ''; link: string } {
+  if (mode !== 'ONLINE') return { platform: '', link: '' };
+  const raw = (locationOrLink || '').trim();
+  if (!raw) return { platform: '', link: '' };
+  if (raw.toLowerCase() === 'telephonic') return { platform: 'TELEPHONIC', link: '' };
+  if (raw.toLowerCase() === 'google meet') return { platform: 'GOOGLE_MEET', link: '' };
+  return { platform: 'GOOGLE_MEET', link: raw };
+}
+
 export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent, isReadOnly = false }: HeadOfficeInvitePanelProps) {
   const { user } = useAuth();
   const defaultOfficeAddress = candidate.brand === 'RIVER' ? 'River Head Office' : NIPPON_HO_MEETING_POINT;
+  const initialOnline = parseOnlineSchedule(evaluation.interview_mode, evaluation.location_or_link);
   const [scheduledTime, setScheduledTime] = useState(() => localDateTimeValue(evaluation.scheduled_time));
   const [mode, setMode] = useState<InterviewMode | ''>(evaluation.interview_mode || '');
-  const [location, setLocation] = useState(() => evaluation.location_or_link || defaultOfficeAddress);
+  const [onlinePlatform, setOnlinePlatform] = useState<OnlineInterviewChannel | ''>(initialOnline.platform);
+  const [location, setLocation] = useState(() =>
+    evaluation.interview_mode !== 'ONLINE' && evaluation.location_or_link
+      ? evaluation.location_or_link
+      : defaultOfficeAddress
+  );
+  const [meetingLink, setMeetingLink] = useState(() => initialOnline.link);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [whatsAppOpened, setWhatsAppOpened] = useState(false);
   const [confirmingWhatsApp, setConfirmingWhatsApp] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
   const evaluationScheduledTime = evaluation.scheduled_time;
   const evaluationMode = evaluation.interview_mode;
   const evaluationLocation = evaluation.location_or_link;
@@ -104,14 +127,37 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
   useEffect(() => {
     setScheduledTime(localDateTimeValue(evaluationScheduledTime));
     setMode(evaluationMode || '');
-    setLocation(evaluationLocation || defaultOfficeAddress);
+    const parsedOnline = parseOnlineSchedule(evaluationMode, evaluationLocation);
+    if (evaluationMode === 'ONLINE') {
+      setOnlinePlatform(parsedOnline.platform);
+      setMeetingLink(parsedOnline.link);
+      setLocation(defaultOfficeAddress);
+    } else {
+      setLocation(evaluationLocation || defaultOfficeAddress);
+      setOnlinePlatform('');
+      setMeetingLink('');
+    }
   }, [evaluation.id, evaluation.updated_at, evaluationScheduledTime, evaluationMode, evaluationLocation, defaultOfficeAddress]);
 
-  const isValid = Boolean(candidate.phone && scheduledTime && mode && (isOnline || location.trim()));
+  const savedOnline = parseOnlineSchedule(evaluationMode, evaluationLocation);
+  const targetLocationOrLink = isOnline
+    ? onlinePlatform === 'TELEPHONIC'
+      ? 'Telephonic'
+      : onlinePlatform === 'GOOGLE_MEET'
+        ? meetingLink.trim() || 'Google Meet'
+        : ''
+    : location.trim();
+  const isValid = Boolean(
+    candidate.phone &&
+    scheduledTime &&
+    mode &&
+    (isOnline ? Boolean(onlinePlatform) : Boolean(location.trim()))
+  );
   const isSaved =
     scheduledTime === localDateTimeValue(evaluationScheduledTime) &&
     mode === (evaluationMode || '') &&
-    location.trim() === (evaluationLocation || '').trim();
+    (!isOnline || onlinePlatform === savedOnline.platform) &&
+    targetLocationOrLink === (evaluationLocation || '').trim();
   const schedule = scheduledTime ? new Date(scheduledTime) : null;
   const dateLabel = schedule && !Number.isNaN(schedule.getTime()) ? formatDate(schedule) : 'Date not set';
   const timeLabel = schedule && !Number.isNaN(schedule.getTime()) ? formatTime(schedule) : 'Time not set';
@@ -123,11 +169,16 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
       date: dateLabel,
       time: timeLabel,
       mode: modeLabel,
-      locationOrLink: location.trim() || 'Location or link not set',
+      onlinePlatform: isOnline ? onlinePlatform : '',
+      locationOrLink: isOnline
+        ? onlinePlatform === 'TELEPHONIC'
+          ? 'Telephonic'
+          : meetingLink.trim() || 'Google Meet'
+        : location.trim() || 'Location or link not set',
       recruiterName: user?.full_name || 'Head Office HR',
       brand: candidate.brand,
     }),
-    [candidate.full_name, candidate.position_applied_for, candidate.department, candidate.brand, dateLabel, timeLabel, modeLabel, location, user?.full_name]
+    [candidate.full_name, candidate.position_applied_for, candidate.department, candidate.brand, dateLabel, timeLabel, modeLabel, isOnline, onlinePlatform, meetingLink, location, user?.full_name]
   );
 
   const saveSchedule = async () => {
@@ -136,9 +187,9 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
       toast.error('Candidate phone number is missing');
       return false;
     }
-    if (!iso || !mode || (!isOnline && !location.trim())) {
+    if (!iso || !mode || (isOnline ? !onlinePlatform : !location.trim())) {
       toast.error(isOnline
-        ? 'Set the interview date, time, and mode first'
+        ? 'Select date, time, and Google Meet or Telephonic first'
         : 'Set the interview date, time, mode, and Head Office location first');
       return false;
     }
@@ -147,7 +198,7 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
       await scheduleEvaluation(evaluation.id, {
         interview_mode: mode,
         scheduled_time: iso,
-        location_or_link: isOnline ? null : location.trim(),
+        location_or_link: targetLocationOrLink,
       });
       toast.success('Head Office interview schedule saved');
       onUpdate({ candidate: true });
@@ -169,7 +220,9 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
         position: candidate.position_applied_for || candidate.department || 'the role',
         date: dateLabel,
         time: timeLabel,
-        mode: modeLabel,
+        mode: isOnline
+          ? (onlinePlatform === 'TELEPHONIC' ? 'Online (Telephonic)' : 'Online (Google Meet)')
+          : modeLabel,
         recruiterName: user?.full_name || 'Head Office HR',
         brand: candidate.brand,
       };
@@ -217,6 +270,17 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
     }
   };
 
+  const copyMessage = async () => {
+    const ok = await copyTextToClipboard(message);
+    if (ok) {
+      setCopiedMessage(true);
+      setTimeout(() => setCopiedMessage(false), 2000);
+      toast.success('WhatsApp message copied');
+    } else {
+      toast.error('Failed to copy WhatsApp message');
+    }
+  };
+
   return (
     <section className="mt-4 rounded-xl border border-slate-200/80 bg-white p-5">
       <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -259,9 +323,75 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
           </div>
 
           {isOnline ? (
-            <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs font-medium text-sky-800">
-              <Video className="h-4 w-4 shrink-0 text-sky-600" />
-              <span>Joining link will be shared shortly.</span>
+            <div className="space-y-3 rounded-xl border border-slate-200/90 bg-slate-50/70 p-3.5">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Online interview option <span className="text-danger">*</span>
+                </span>
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Online interview option">
+                  <button
+                    type="button"
+                    disabled={isReadOnly || saving}
+                    aria-pressed={onlinePlatform === 'GOOGLE_MEET'}
+                    onClick={() => setOnlinePlatform('GOOGLE_MEET')}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                      onlinePlatform === 'GOOGLE_MEET'
+                        ? 'border-sky-500 bg-sky-50 text-sky-800 shadow-2xs ring-1 ring-sky-500/20'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                    }`}
+                  >
+                    <Video className="h-3.5 w-3.5 shrink-0" />
+                    <span>Google Meet</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isReadOnly || saving}
+                    aria-pressed={onlinePlatform === 'TELEPHONIC'}
+                    onClick={() => setOnlinePlatform('TELEPHONIC')}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                      onlinePlatform === 'TELEPHONIC'
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-2xs ring-1 ring-emerald-500/20'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                    }`}
+                  >
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    <span>Telephonic</span>
+                  </button>
+                </div>
+              </div>
+
+              {onlinePlatform === 'GOOGLE_MEET' && (
+                <div className="space-y-1.5">
+                  <label htmlFor="ho-interview-meeting-link" className="text-xs font-semibold text-slate-700">
+                    Google Meet link <span className="font-normal text-slate-500">(optional)</span>
+                  </label>
+                  <Input
+                    id="ho-interview-meeting-link"
+                    placeholder="Paste Google Meet link (or leave blank to share later)"
+                    value={meetingLink}
+                    maxLength={255}
+                    disabled={isReadOnly || saving}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    className="h-10 bg-white text-sm placeholder:text-slate-400"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Pasted link appears in the WhatsApp message and candidate portal. Leave blank to show &ldquo;joining link will be shared shortly.&rdquo;
+                  </p>
+                </div>
+              )}
+
+              {onlinePlatform === 'TELEPHONIC' && (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-900">
+                  <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                  <span>Telephonic interview selected — candidate will be asked to keep their phone available at the scheduled time.</span>
+                </div>
+              )}
+
+              {!onlinePlatform && (
+                <p className="text-[11px] font-medium text-amber-700">
+                  Choose Google Meet or Telephonic to continue.
+                </p>
+              )}
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -314,14 +444,26 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
                 )}
               </div>
 
-              <div className="border-t border-slate-100 pt-3 space-y-2 [&>div]:sm:justify-start">
-                <WhatsAppSendChoices
-                  onDoubleTick={() => void sendViaDoubleTick()}
-                  onOpenWhatsApp={openDirectWhatsApp}
-                  doubleTickLoading={sending || confirmingWhatsApp}
-                  disabled={!isValid || !isSaved}
-                  openWhatsAppDisabled={!candidate.phone}
-                />
+              <div className="border-t border-slate-100 pt-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2 [&>div]:sm:justify-start">
+                  <WhatsAppSendChoices
+                    onDoubleTick={() => void sendViaDoubleTick()}
+                    onOpenWhatsApp={openDirectWhatsApp}
+                    doubleTickLoading={sending || confirmingWhatsApp}
+                    disabled={!isValid || !isSaved}
+                    openWhatsAppDisabled={!candidate.phone}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!isValid}
+                    onClick={() => void copyMessage()}
+                    className="gap-1.5"
+                  >
+                    {copiedMessage ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                    {copiedMessage ? 'Copied!' : 'Copy message'}
+                  </Button>
+                </div>
                 {whatsAppOpened && (
                   <Button
                     type="button"

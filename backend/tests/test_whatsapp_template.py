@@ -76,13 +76,28 @@ def test_apply_whatsapp_template_persists_online_mode_and_meeting_link():
             "arrivalTime": "10:00 AM",
             "recruiterName": "Anu",
             "mode": "ONLINE",
+            "onlinePlatform": "GOOGLE_MEET",
             "meetingLink": "https://meet.google.com/test-meet-123",
         },
     )
     tpl = candidate.profile.raw_data["whatsapp_template"]
     assert tpl["mode"] == "ONLINE"
+    assert tpl["onlinePlatform"] == "GOOGLE_MEET"
     assert tpl["meetingLink"] == "https://meet.google.com/test-meet-123"
     assert tpl["position"] == "Service Advisor"
+
+    apply_whatsapp_template(
+        db,
+        candidate,
+        {
+            "mode": "ONLINE",
+            "onlinePlatform": "TELEPHONIC",
+            "meetingLink": "",
+        },
+    )
+    tpl = candidate.profile.raw_data["whatsapp_template"]
+    assert tpl["onlinePlatform"] == "TELEPHONIC"
+    assert "meetingLink" not in tpl
 
 
 def test_apply_whatsapp_template_sent_records_invite():
