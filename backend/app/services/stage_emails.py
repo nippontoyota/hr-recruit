@@ -36,19 +36,49 @@ def _signature(candidate: Candidate) -> str:
     )
 
 
+_UNSET_ROLES = {"", "unknown", "unknown position", "the applied"}
+
+
+def _resolved_role(candidate: Candidate) -> str | None:
+    profile = getattr(candidate, "profile", None)
+    raw_data = getattr(profile, "raw_data", None) if profile else None
+    raw_role = raw_data.get("positionAppliedFor") if isinstance(raw_data, dict) else None
+    for val in (getattr(candidate, "position_applied_for", None), raw_role):
+        text = str(val or "").strip()
+        if text and text.casefold() not in _UNSET_ROLES:
+            return text
+    return None
+
+
 def _job_title(candidate: Candidate) -> str:
-    return getattr(candidate, "position_applied_for", None) or "the applied position"
+    return _resolved_role(candidate) or "the applied position"
+
+
+def _position_phrase(candidate: Candidate) -> str:
+    role = _resolved_role(candidate)
+    return f"{escape(role)} position" if role else "applied position"
+
+
+def _branch_brand_label(candidate: Candidate) -> str:
+    brand = brand_label(getattr(candidate, "brand", None))
+    branch = (getattr(candidate, "branch_location", "") or "").strip()
+    if not branch:
+        return brand
+    if branch.casefold().startswith(brand.casefold()):
+        return branch
+    return f"{brand} {branch}"
 
 
 def _rejected_email_content(candidate: Candidate) -> tuple[str, str, str]:
     brand = escape(brand_label(getattr(candidate, "brand", None)))
+    brand_branch = escape(_branch_brand_label(candidate))
     name = escape(getattr(candidate, "full_name", None) or "Candidate")
-    role = escape(_job_title(candidate))
+    position_phrase = _position_phrase(candidate)
     body_html = f"""
     <html>
       <body style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.55;">
         <p>Dear {name},</p>
-        <p>Thank you for your interest in the {role} position at {brand} and for taking the time to participate in our recruitment process.</p>
+        <p>Thank you for your interest in the {position_phrase} at {brand_branch} and for taking the time to participate in our recruitment process.</p>
         <p>After careful consideration of your application and qualifications, we regret to inform you that we have decided not to move forward with your candidacy for this role at this time.</p>
         <p>Please note that you are welcome to apply again for suitable opportunities at {brand} after 180 days from the date of this communication.</p>
         <p>We encourage you to keep an eye on our future job openings as new opportunities arise that may better match your profile.</p>
@@ -67,13 +97,14 @@ def _rejected_email_content(candidate: Candidate) -> tuple[str, str, str]:
 
 def _on_hold_email_content(candidate: Candidate) -> tuple[str, str, str]:
     brand = escape(brand_label(getattr(candidate, "brand", None)))
+    brand_branch = escape(_branch_brand_label(candidate))
     name = escape(getattr(candidate, "full_name", None) or "Candidate")
-    role = escape(_job_title(candidate))
+    position_phrase = _position_phrase(candidate)
     body_html = f"""
     <html>
       <body style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.55;">
         <p>Dear {name},</p>
-        <p>Thank you for your interest in the {role} position at {brand} and for taking the time to participate in our recruitment process.</p>
+        <p>Thank you for your interest in the {position_phrase} at {brand_branch} and for taking the time to participate in our recruitment process.</p>
         <p>We would like to inform you that your application is currently on hold while we complete our internal evaluation and recruitment process.</p>
         <p>We appreciate your patience and understanding during this period. We will keep you informed of any further updates regarding your application.</p>
         <p>Please be assured that your profile remains under consideration, and we will get back to you once there is further progress.</p>

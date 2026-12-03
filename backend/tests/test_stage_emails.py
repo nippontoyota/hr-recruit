@@ -37,7 +37,7 @@ def test_rejected_email_uses_candidate_name_and_job_title():
 
     assert subject == "Update on Your Application"
     assert "Dear Anu Nithin" in body_html
-    assert "Officer - Floor Supervisor" in body_html
+    assert "Officer - Floor Supervisor position at Nippon Toyota Kochi" in body_html
     assert "180 days" in body_html
     assert "we will not be moving forward" in preview.lower()
 
@@ -49,9 +49,20 @@ def test_on_hold_email_uses_candidate_name_and_job_title():
 
     assert subject == "Update on Your Application"
     assert "Dear Anu Nithin" in body_html
-    assert "Officer - Floor Supervisor" in body_html
+    assert "Officer - Floor Supervisor position at Nippon Toyota Kochi" in body_html
     assert "on hold" in body_html.lower()
     assert "on hold" in preview.lower()
+
+
+def test_stage_emails_fall_back_gracefully_when_branch_or_role_unset():
+    candidate = _candidate(branch_location=None, position_applied_for="Unknown", profile=None)
+    _, rejected_html, _ = stage_emails._rejected_email_content(candidate)
+    _, hold_html, _ = stage_emails._on_hold_email_content(candidate)
+
+    assert "the applied position at Nippon Toyota and" in rejected_html
+    assert "the applied position at Nippon Toyota and" in hold_html
+    assert "Unknown" not in rejected_html
+    assert "Unknown" not in hold_html
 
 
 def test_send_rejection_email_sends_with_stakeholder_cc(monkeypatch):
