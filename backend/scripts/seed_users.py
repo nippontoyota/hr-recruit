@@ -52,6 +52,12 @@ SEED_USERS = [
         "role": UserRole.HO_HR,
         "branch_location": None,
     },
+    {
+        "email": "jerry@nippontoyota.com",
+        "full_name": "Jerry",
+        "role": UserRole.APPROVER,
+        "branch_location": None,
+    },
     *[
         {
             "email": email,

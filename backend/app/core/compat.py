@@ -11,6 +11,7 @@ ROLE_TO_FRONTEND: dict[UserRole, str] = {
     UserRole.ADMIN: "ADMIN",
     UserRole.LOCAL_HR: "LOCAL_HR",
     UserRole.HO_HR: "HO_HR",
+    UserRole.APPROVER: "APPROVER",
 }
 
 # Common UI / mock labels → SourceChannel

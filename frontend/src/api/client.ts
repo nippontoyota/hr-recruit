@@ -133,7 +133,12 @@ function normalizeFetchAbort(err: unknown, meta?: { url?: string; endpoint?: str
   if (isAbortError(err)) {
     throw new FetchError(408, { detail: 'Request timed out. Try again.' }, meta);
   }
-  if (err instanceof TypeError && (err.message === 'Failed to fetch' || err.message.includes('NetworkError'))) {
+  if (
+    err instanceof TypeError &&
+    (err.message === 'Failed to fetch' ||
+      err.message === 'Load failed' ||
+      err.message.includes('NetworkError'))
+  ) {
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     const detail = isOffline
       ? 'You appear to be offline. Please check your internet connection.'

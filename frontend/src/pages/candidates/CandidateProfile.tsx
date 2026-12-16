@@ -28,6 +28,8 @@ import { ActivityTimeline } from '../../components/candidates/ActivityTimeline';
 import { CommunicationTimeline } from '../../components/candidates/CommunicationTimeline';
 import { extractError, isAbortError } from '../../lib/utils';
 import { CSSStageWidget } from '../../components/candidates/CSSStageWidget';
+import { ApproverStatusCard } from '../../components/candidates/ApproverStatusCard';
+import { ApproverCandidateView } from '../../components/candidates/ApproverCandidateView';
 import { SalarySheetStageWidget } from '../../components/candidates/SalarySheetStageWidget';
 import { WorkQueue } from '../../components/candidates/WorkQueue';
 import { SalarySheetUpload } from '../../components/candidates/SalarySheetUpload';
@@ -585,15 +587,17 @@ export default function CandidateProfile() {
   const stageToView = viewedStage || actualStage;
   const isAdmin = user?.role === 'ADMIN';
   const isHO = user?.role === 'HO_HR';
+  const isApprover = user?.role === 'APPROVER';
   const isLocalHR = user?.role === 'LOCAL_HR';
   const showWhatsAppSidebar =
     !isAdmin &&
+    !isApprover &&
     stageToView === 'CALL_LETTER' &&
     candidate.pre_form_status !== 'SENT' &&
     candidate.pre_form_status !== 'VIEWED' &&
     candidate.pre_form_status !== 'SUBMITTED';
   const hasBeenSentToHO = HO_POST_SEND_STAGES.includes(candidate.current_stage) || !!candidate.handed_over_to_ho;
-  const isReadOnly = (isLocalHR && hasBeenSentToHO) || isAdmin;
+  const isReadOnly = (isLocalHR && hasBeenSentToHO) || isAdmin || isApprover;
   const canEditApplication = isHO || (isLocalHR && !hasBeenSentToHO);
   const followsHoPipeline = isHO || isAdmin;
   const effectiveStages = followsHoPipeline
@@ -750,31 +754,33 @@ export default function CandidateProfile() {
             </div>
 
             {/* ── PIPELINE STEPPER ── */}
-            <div className="w-full mb-4 py-2">
-              <PipelineStepper
-                stages={stepperStages}
-                currentStage={mappedView}
-                actualStage={mappedActual}
-                onStageClick={handleStageClick}
-                isLoading={isUpdating}
-                completedStages={completedStages}
-                skippedStages={skippedStages}
-                heldStages={heldStages}
-                customLabels={followsHoPipeline ? {
-                  'SENT_TO_HO': 'CANDIDATE APPLICATION',
-                  'HO_INTERVIEW_INTIMATION': 'INTERVIEW INTIMATION',
-                  'HO_INTERVIEWS': 'INTERVIEWS',
-                  'FINAL_APPROVAL': 'OFFER LETTER',
-                  'OFFER_RESPONSE': 'OFFER RESPONSE',
-                } : isLocalHR && hasBeenSentToHO ? {
-                  'SENT_TO_HO': 'SENT TO HO',
-                  'HO_INTERVIEW_INTIMATION': 'INTERVIEW INTIMATION',
-                  'HO_INTERVIEWS': 'HO INTERVIEWS',
-                  'FINAL_APPROVAL': 'OFFER',
-                  'OFFER_RESPONSE': 'OFFER RESPONSE',
-                } : undefined}
-              />
-            </div>
+            {!isApprover && (
+              <div className="w-full mb-4 py-2">
+                <PipelineStepper
+                  stages={stepperStages}
+                  currentStage={mappedView}
+                  actualStage={mappedActual}
+                  onStageClick={handleStageClick}
+                  isLoading={isUpdating}
+                  completedStages={completedStages}
+                  skippedStages={skippedStages}
+                  heldStages={heldStages}
+                  customLabels={followsHoPipeline ? {
+                    'SENT_TO_HO': 'CANDIDATE APPLICATION',
+                    'HO_INTERVIEW_INTIMATION': 'INTERVIEW INTIMATION',
+                    'HO_INTERVIEWS': 'INTERVIEWS',
+                    'FINAL_APPROVAL': 'OFFER LETTER',
+                    'OFFER_RESPONSE': 'OFFER RESPONSE',
+                  } : isLocalHR && hasBeenSentToHO ? {
+                    'SENT_TO_HO': 'SENT TO HO',
+                    'HO_INTERVIEW_INTIMATION': 'INTERVIEW INTIMATION',
+                    'HO_INTERVIEWS': 'HO INTERVIEWS',
+                    'FINAL_APPROVAL': 'OFFER',
+                    'OFFER_RESPONSE': 'OFFER RESPONSE',
+                  } : undefined}
+                />
+              </div>
+            )}
 
             {/* ── HOLD & REJECT ACTIONS ── */}
             {actualStage !== 'REJECTED' && actualStage !== 'HIRED' && actualStage !== 'ON_HOLD' && actualStage !== 'CSS' && actualStage !== 'SALARY_DETAILS' && actualStage !== 'FINAL_APPROVAL' && actualStage !== 'OFFER_RESPONSE' && !isReadOnly && (
@@ -868,6 +874,15 @@ export default function CandidateProfile() {
           </div>
         </div>
 
+        {/* ── DEDICATED APPROVER REVIEW WORKSPACE (JERRY) ── */}
+        {isApprover ? (
+          <ApproverCandidateView
+            candidate={candidate}
+            evaluations={evaluations}
+            onUpdate={handleUpdate}
+          />
+        ) : (
+        <>
         {/* ── WORK QUEUE (HO HR + Admin) ── */}
         {(isHO || user?.role === 'ADMIN') && (
           <div className="mb-5 space-y-2.5">
@@ -890,6 +905,15 @@ export default function CandidateProfile() {
             </div>
             {hasBeenSentToHO && <WorkQueue candidate={candidate} evaluations={evaluations} />}
           </div>
+        )}
+
+        {/* ── OPTIONAL MANAGEMENT APPROVAL ADD-ON (CSS ONWARDS) ── */}
+        {(isHO || isAdmin) && ['CSS', 'SALARY_DETAILS', 'FINAL_APPROVAL', 'OFFER_RESPONSE', 'HIRED'].includes(stageToView) && (
+          <ApproverStatusCard
+            candidate={candidate}
+            onUpdate={handleUpdate}
+            isReadOnly={!isHO}
+          />
         )}
 
         {/* ── DYNAMIC STAGE WORKSPACE ── */}
@@ -1188,6 +1212,8 @@ export default function CandidateProfile() {
             </div>
           )}
         />
+        </>
+        )}
 
       </div>
 

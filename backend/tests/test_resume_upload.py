@@ -252,3 +252,31 @@ def test_cors_allows_vercel_preview_origin():
     )
     assert response.status_code in (200, 204)
     assert response.headers.get("access-control-allow-origin") == origin
+
+
+@pytest.mark.asyncio
+async def test_save_photo_for_candidate_defaults_missing_suffix_from_content_type():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services.document_service import save_photo_for_candidate
+
+    candidate = SimpleNamespace(id=uuid4(), profile=None)
+    db = MagicMock()
+    upload_file = MagicMock()
+    upload_file.filename = "blob"
+    upload_file.content_type = "image/jpeg"
+    upload_file.read = AsyncMock(side_effect=[b"\xff\xd8\xff\xe0demo"])
+
+    with (
+        patch("app.services.document_service.storage.upload_object") as mock_upload,
+        patch("app.services.document_service.storage.create_signed_url", return_value="https://signed.example/photo.jpg"),
+    ):
+        res = await save_photo_for_candidate(db, candidate, upload_file)
+
+    assert res["photo_url"] == "https://signed.example/photo.jpg"
+    storage_path = mock_upload.call_args.args[0]
+    assert storage_path.startswith(f"candidates/{candidate.id}/photo-")
+    assert storage_path.endswith(".jpg")
+    assert mock_upload.call_args.args[2] == "image/jpeg"
+    assert candidate.profile.photo_url == storage_path
+

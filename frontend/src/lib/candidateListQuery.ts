@@ -17,6 +17,7 @@ export interface CandidateListQueryState {
   search: string;
   stages: PipelineStage[];
   offerStatuses: string[];
+  approverStatuses?: string[];
   branches: string[];
   sources: string[];
   position: string;
@@ -29,7 +30,7 @@ export interface CandidateListQueryState {
 }
 
 export const emptyCandidateListQuery = (): CandidateListQueryState => ({
-  search: '', stages: [], offerStatuses: [], branches: [], sources: [], position: '', queue: '', nextActions: [],
+  search: '', stages: [], offerStatuses: [], approverStatuses: [], branches: [], sources: [], position: '', queue: '', nextActions: [],
   createdDate: '', sentDate: '', sortBy: 'created_at', sortDirection: 'desc',
 });
 
@@ -39,6 +40,7 @@ export function candidateQueryParams(query: CandidateListQueryState, page: numbe
   if (query.queue) params.set('queue', query.queue);
   query.stages.forEach((value) => params.append('stage', value));
   query.offerStatuses.forEach((value) => params.append('offer_status', value));
+  (query.approverStatuses ?? []).forEach((value) => params.append('approver_status', value));
   query.branches.forEach((value) => params.append('branch', value));
   query.sources.forEach((value) => params.append('source', value));
   query.nextActions.forEach((value) => params.append('next_action', value));

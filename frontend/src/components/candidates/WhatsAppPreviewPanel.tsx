@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { ArrowLeft, Pencil, Send, Video, Phone, MoreVertical, Smile, Paperclip, Camera, CheckCheck, Trash2, Link, Loader2, Copy, Check } from 'lucide-react';
+import { ArrowLeft, Pencil, Send, Video, Phone, MessageCircle, MoreVertical, Smile, Paperclip, Camera, CheckCheck, Trash2, Link, Loader2, Copy, Check } from 'lucide-react';
 import type { Candidate } from '../../types';
 import { formatTime } from '../../lib/dateTime';
 import { Button, Input, Modal, Select } from '../ui';
@@ -417,7 +417,7 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
       formLink: candidate.share_url || draft.formLink,
       mode: nextMode,
       onlinePlatform: nextOnlinePlatform,
-      meetingLink: nextMode === 'ONLINE' && nextOnlinePlatform !== 'TELEPHONIC'
+      meetingLink: nextMode === 'ONLINE' && nextOnlinePlatform === 'GOOGLE_MEET'
         ? (draft.meetingLink || '').trim()
         : '',
     };
@@ -520,7 +520,13 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
                 vars.mode === 'ONLINE' ? 'bg-blue-100 text-blue-700 border border-blue-200' : 'bg-gray-100 text-gray-700 border border-gray-200'
               )}>
                 {vars.mode === 'ONLINE'
-                  ? `Online · ${vars.onlinePlatform === 'TELEPHONIC' ? 'Telephonic' : 'Google Meet'}`
+                  ? `Online · ${
+                      vars.onlinePlatform === 'TELEPHONIC'
+                        ? 'Telephonic'
+                        : vars.onlinePlatform === 'WHATSAPP_VIDEO'
+                          ? 'WhatsApp Video Call'
+                          : 'Google Meet'
+                    }`
                   : 'In-Person'}
               </span>
             </div>
@@ -765,14 +771,14 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
               <div className="sm:col-span-2 space-y-3 rounded-lg border border-border p-3 bg-muted/20">
                 <div className="space-y-1.5">
                   <label className="form-label mb-0">Online interview option</label>
-                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Online interview option">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Online interview option">
                     <button
                       type="button"
-                      aria-pressed={draft.onlinePlatform !== 'TELEPHONIC'}
+                      aria-pressed={draft.onlinePlatform !== 'TELEPHONIC' && draft.onlinePlatform !== 'WHATSAPP_VIDEO'}
                       onClick={() => updateDraft('onlinePlatform', 'GOOGLE_MEET')}
                       className={cn(
                         'flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer',
-                        draft.onlinePlatform !== 'TELEPHONIC'
+                        draft.onlinePlatform !== 'TELEPHONIC' && draft.onlinePlatform !== 'WHATSAPP_VIDEO'
                           ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-2xs ring-1 ring-blue-500/20'
                           : 'border-border bg-white text-muted-foreground hover:text-foreground'
                       )}
@@ -794,6 +800,20 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
                       <Phone className="h-3.5 w-3.5 shrink-0" />
                       <span>Telephonic</span>
                     </button>
+                    <button
+                      type="button"
+                      aria-pressed={draft.onlinePlatform === 'WHATSAPP_VIDEO'}
+                      onClick={() => updateDraft('onlinePlatform', 'WHATSAPP_VIDEO')}
+                      className={cn(
+                        'flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer',
+                        draft.onlinePlatform === 'WHATSAPP_VIDEO'
+                          ? 'border-teal-500 bg-teal-50 text-teal-800 shadow-2xs ring-1 ring-teal-500/20'
+                          : 'border-border bg-white text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>WhatsApp Video Call</span>
+                    </button>
                   </div>
                 </div>
 
@@ -801,6 +821,11 @@ export function WhatsAppPreviewPanel({ candidate, className, onUpdate, isReadOnl
                   <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-900">
                     <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
                     <span>Telephonic interview selected — candidate will be asked to keep their phone available at the scheduled time.</span>
+                  </p>
+                ) : draft.onlinePlatform === 'WHATSAPP_VIDEO' ? (
+                  <p className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs font-medium text-teal-900">
+                    <MessageCircle className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                    <span>WhatsApp Video Call selected — candidate will be asked to keep WhatsApp available with a stable internet connection.</span>
                   </p>
                 ) : (
                   <div className="space-y-1.5">

@@ -180,6 +180,13 @@ export const sendEvaluationWhatsAppInvite = async (
   return response.data;
 };
 
+export const sendEvaluationEmailInvite = async (
+  evalId: string
+): Promise<{ status: string; to_email: string; cc_emails: string[] }> => {
+  const response = await request('POST', `/evaluations/${evalId}/send-email-invite`);
+  return response.data;
+};
+
 
 const questionsCache = new Map<string, any[]>();
 

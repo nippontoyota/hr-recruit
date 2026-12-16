@@ -1,12 +1,15 @@
 export type UserRole =
   | 'ADMIN'
   | 'HO_HR'
-  | 'LOCAL_HR';
+  | 'LOCAL_HR'
+  | 'APPROVER';
+
+export type ApproverStatus = 'PENDING' | 'APPROVED';
 
 export type FormStatus = 'NOT_SENT' | 'SENT' | 'VIEWED' | 'SUBMITTED' | 'EXPIRED';
    
 /** Every role in the system — use when a route/nav item is accessible to all authenticated users. */
-export const ALL_ROLES: UserRole[] = ['ADMIN', 'HO_HR', 'LOCAL_HR'];
+export const ALL_ROLES: UserRole[] = ['ADMIN', 'HO_HR', 'LOCAL_HR', 'APPROVER'];
 
 export type PipelineStage =
   | 'SCREENING'
@@ -162,6 +165,11 @@ export interface Candidate {
   background_verification_completed?: boolean;
   background_verification_completed_at?: string | null;
   ho_handover_blockers?: string[];
+  approver_status?: ApproverStatus | null;
+  approver_sent_at?: string | null;
+  approver_approved_at?: string | null;
+  approver_notes?: string | null;
+  approver_reviewed_by?: string | null;
   work_state?: CandidateWorkState | null;
   evaluations?: Evaluation[];
 }

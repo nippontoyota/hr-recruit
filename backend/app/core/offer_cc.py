@@ -28,6 +28,11 @@ def head_office_forwarding_cc_emails(db: Session | None = None, candidate: Candi
     return _dedupe_emails(_HEAD_OFFICE_FORWARDING_CC, tuple(branch_emails))
 
 
+def ho_interview_invite_cc_emails(db: Session, candidate: Candidate) -> list[str]:
+    """HO HR team + concerned branch HR CC'd on Head Office interview invitation emails."""
+    return head_office_forwarding_cc_emails(db, candidate)
+
+
 def _is_irinjalakuda_candidate(candidate: Candidate) -> bool:
     branch = (getattr(candidate, "branch_location", "") or "").strip().casefold()
     if any(k in branch for k in ("irinjalakuda", "iranjalakuda", "vellangallur")) or branch == "irj":

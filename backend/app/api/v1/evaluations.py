@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
+from html import escape
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -7,8 +9,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.access import get_candidate_for_user
-from app.core.branding import brand_setting, normalize_brand
+from app.core.branding import brand_is_river, brand_label, brand_setting, normalize_brand
 from app.core.ho_pipeline import handed_over_to_ho
+from app.core.offer_cc import ho_interview_invite_cc_emails
 from app.core.database import get_db
 from app.core.deps import require_roles
 from app.core.security import generate_secure_token
@@ -30,6 +33,7 @@ from app.models.evaluation_token import EvaluationToken
 from app.models.user import User
 from app.models.communication import Communication
 from app.services.stage_emails import send_on_hold_email, send_rejection_email
+from app.services.email import EmailSendError, send_email
 from app.models.enums import (
     CommunicationStatus,
     CommunicationType,
@@ -325,7 +329,7 @@ def get_department_questions(
     experience: str | None = None,
     candidate_id: UUID | None = None,
     db: Session = Depends(get_db),
-    current_user=Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    current_user=Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     if candidate_id:
         candidate = get_candidate_for_user(db, candidate_id, current_user)
@@ -360,7 +364,7 @@ def get_department_questions(
 def get_candidate_evaluations(
     candidate_id: UUID,
     db: Session = Depends(get_db),
-    current_user=Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    current_user=Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     candidate = get_candidate_for_user(db, candidate_id, current_user)
 
@@ -379,7 +383,10 @@ def get_candidate_evaluations(
     }
     
     req_types = stage_to_types.get(candidate.current_stage, [])
-    skip_auto = current_user.role == UserRole.LOCAL_HR and handed_over_to_ho(candidate, db)
+    skip_auto = (
+        current_user.role == UserRole.APPROVER
+        or (current_user.role == UserRole.LOCAL_HR and handed_over_to_ho(candidate, db))
+    )
     if req_types and not skip_auto:
         existing_types = {e.type for e in db.scalars(
             select(Evaluation).where(Evaluation.candidate_id == candidate_id)
@@ -1114,6 +1121,236 @@ def send_evaluation_whatsapp_invite(
         raise HTTPException(status_code=500, detail=f"Failed to send invite: {err_msg}")
         
     return {"status": "success", "message_id": external_message_id}
+
+
+_IST = ZoneInfo("Asia/Kolkata")
+_UNSET_INVITE_ROLES = {"", "unknown", "unknown position", "the applied"}
+
+
+def _invite_role_label(candidate: Candidate) -> str:
+    for raw in (getattr(candidate, "position_applied_for", None), getattr(candidate, "department", None)):
+        text = str(raw or "").strip()
+        if text and text.casefold() not in _UNSET_INVITE_ROLES:
+            return text
+    return "the applied role"
+
+
+def _format_invite_datetime(scheduled_time: datetime) -> tuple[str, str]:
+    dt = scheduled_time if scheduled_time.tzinfo is not None else scheduled_time.replace(tzinfo=UTC)
+    local_dt = dt.astimezone(_IST)
+    date_label = local_dt.strftime("%d/%m/%Y")
+    time_label = local_dt.strftime("%I:%M %p").lower()
+    return date_label, time_label
+
+
+def _ho_interview_invite_email_content(
+    evaluation: Evaluation,
+    candidate: Candidate,
+    recruiter_name: str,
+) -> tuple[str, str, str]:
+    from app.api.v1.settings import KALAMASSERY_MAPS
+
+    brand = brand_label(getattr(candidate, "brand", None))
+    is_river = brand_is_river(getattr(candidate, "brand", None))
+    name = escape(getattr(candidate, "full_name", None) or "Candidate")
+    role = _invite_role_label(candidate)
+    safe_role = escape(role)
+    safe_recruiter = escape(recruiter_name or "Head Office HR")
+    date_label, time_label = _format_invite_datetime(evaluation.scheduled_time)
+    safe_date = escape(date_label)
+    safe_time = escape(time_label)
+    loc = (evaluation.location_or_link or "").strip()
+    is_online = evaluation.interview_mode == InterviewMode.ONLINE
+
+    subject = (
+        f"Head Office Interview Invitation – {role} at {brand}"
+        if role != "the applied role"
+        else f"Head Office Interview Invitation – {brand}"
+    )
+
+    if is_online:
+        is_telephonic = loc.casefold() == "telephonic"
+        is_whatsapp_video = loc.casefold() == "whatsapp video call"
+        has_custom_link = bool(
+            loc and loc.casefold() not in {"telephonic", "google meet", "whatsapp video call"}
+        )
+        if is_telephonic:
+            mode_text = "Online (Telephonic)"
+            details_html = (
+                f"<p>Our {escape(brand)} Head Office team will call you on your registered phone number at the scheduled time.</p>"
+                "<p>Please keep your phone available.</p>"
+            )
+            preview_extra = "Mode: Online (Telephonic). Candidate asked to keep phone available."
+        elif is_whatsapp_video:
+            mode_text = "Online (WhatsApp Video Call)"
+            details_html = (
+                f"<p>Our {escape(brand)} Head Office team will connect with you via WhatsApp Video Call on your registered phone number at the scheduled time.</p>"
+                "<p>Please keep your phone available on WhatsApp with a stable internet connection.</p>"
+            )
+            preview_extra = "Mode: Online (WhatsApp Video Call). Candidate asked to keep WhatsApp available."
+        elif has_custom_link:
+            mode_text = "Online (Google Meet)"
+            safe_link = escape(loc)
+            details_html = (
+                f'<p><strong>Google Meet Link:</strong> <a href="{safe_link}" style="color: #0369a1; word-break: break-all;">{safe_link}</a></p>'
+                "<p>Please join on time and ensure a stable internet connection.</p>"
+            )
+            preview_extra = f"Mode: Online (Google Meet). Link: {loc}"
+        else:
+            mode_text = "Online (Google Meet)"
+            details_html = (
+                "<p>More details about the Google Meet interview, including the joining link, will be shared with you shortly.</p>"
+                "<p>Please be ready at the scheduled time and keep your phone available for the joining details.</p>"
+            )
+            preview_extra = "Mode: Online (Google Meet). Joining link will be shared shortly."
+
+        body_html = f"""
+        <html>
+          <body style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.55;">
+            <p>Dear {name},</p>
+            <p>Your Head Office interview for <strong>{safe_role}</strong> at {escape(brand)} is scheduled.</p>
+            <p>
+              <strong>Date:</strong> {safe_date}<br>
+              <strong>Reporting Time:</strong> {safe_time}<br>
+              <strong>Mode:</strong> {escape(mode_text)}
+            </p>
+            {details_html}
+            <p>Regards,<br>{safe_recruiter}<br>Talent Acquisition Team<br>{escape(brand)} HR</p>
+          </body>
+        </html>
+        """
+    else:
+        default_meeting_point = (
+            "River HR desk"
+            if is_river
+            else "Nippon Toyota, Kalamassery (Floor 3rd – Sales Training Room / HR Department)"
+        )
+        meeting_point = loc or default_meeting_point
+        safe_meeting_point = escape(meeting_point)
+        if is_river:
+            venue_html = (
+                f"<p>This is to inform you that, pertaining to your application for <strong>{safe_role}</strong>, "
+                f"we have scheduled a direct interview on <strong>{safe_date}</strong> at {escape(brand)}.</p>"
+                f"<p><strong>Reporting Time:</strong> {safe_time}<br>"
+                "<strong>Mode:</strong> Walk-in<br>"
+                "<strong>Dress Code:</strong> Formal Wear with Proper Grooming (Mandatory)<br>"
+                f"<strong>Meeting Point:</strong> {safe_meeting_point}<br>"
+                "<strong>Touch Point 1:</strong> River Talent Acquisition</p>"
+            )
+            footer_contact = f"{escape(brand)}"
+        else:
+            safe_maps = escape(KALAMASSERY_MAPS)
+            venue_html = (
+                f"<p>This is to inform you that, pertaining to your application for <strong>{safe_role}</strong>, "
+                f"we have scheduled a Direct interview on <strong>{safe_date}</strong> at Nippon Toyota, Kalamassery.</p>"
+                f"<p><strong>Reporting Time:</strong> {safe_time}<br>"
+                "<strong>Mode:</strong> Walk-in at Head Office<br>"
+                "<strong>Dress Code:</strong> Formal Wear with Proper Grooming (Mandatory)<br>"
+                f"<strong>Meeting Point:</strong> {safe_meeting_point}<br>"
+                "<strong>Touch Point 1:</strong> Sreehari (HRD) 8606986060<br>"
+                "<strong>Touch Point 2:</strong> Mathew (HRD) 9544286099</p>"
+                f'<p><strong>Location Link:</strong> <a href="{safe_maps}" style="color: #0369a1; word-break: break-all;">{safe_maps}</a></p>'
+            )
+            footer_contact = "Nippon Toyota<br>9544286099"
+
+        preview_extra = f"Mode: Walk-in. Venue: {meeting_point}"
+        body_html = f"""
+        <html>
+          <body style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.55;">
+            <p>Dear {name},</p>
+            <p>&ldquo;Greetings from {escape(brand)} HRD&rdquo;</p>
+            {venue_html}
+            <p>Please bring an updated bio-data and a passport size photo.</p>
+            <p>Regards,<br>{safe_recruiter}<br>Talent Acquisition Team<br>{footer_contact}</p>
+          </body>
+        </html>
+        """
+
+    preview = (
+        f"Head Office interview invitation for {role} on {date_label} at {time_label}. "
+        f"{preview_extra}"
+    )
+    return subject, body_html, preview
+
+
+@router.post("/{eval_id}/send-email-invite")
+def send_evaluation_email_invite(
+    eval_id: UUID,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR)),
+):
+    evaluation = db.get(Evaluation, eval_id)
+    if not evaluation:
+        raise HTTPException(status_code=404, detail="Evaluation not found")
+
+    candidate = get_candidate_for_user(db, evaluation.candidate_id, current_user, write=True)
+    candidate_email = (getattr(candidate, "email", None) or "").strip()
+    if not candidate_email:
+        raise HTTPException(status_code=400, detail="Candidate does not have an email address on file.")
+    if not evaluation.scheduled_time or not evaluation.interview_mode:
+        raise HTTPException(status_code=400, detail="Save the interview schedule before sending the email invitation.")
+    if evaluation.interview_mode == InterviewMode.PHYSICAL and not (evaluation.location_or_link or "").strip():
+        raise HTTPException(status_code=400, detail="Set the Head Office location before sending the email invitation.")
+
+    subject, body_html, preview = _ho_interview_invite_email_content(
+        evaluation,
+        candidate,
+        getattr(current_user, "full_name", None) or "Head Office HR",
+    )
+    cc_emails = [
+        email
+        for email in ho_interview_invite_cc_emails(db, candidate)
+        if email.casefold() != candidate_email.casefold()
+    ]
+    from_name = f"{brand_label(getattr(candidate, 'brand', None))} HR"
+
+    err_msg = None
+    try:
+        send_email(
+            to_email=candidate_email,
+            subject=subject,
+            body_html=body_html,
+            cc_emails=cc_emails,
+            from_name=from_name,
+        )
+        status_comm = CommunicationStatus.SENT
+    except EmailSendError as e:
+        status_comm = CommunicationStatus.FAILED
+        err_msg = str(e)
+
+    comm = Communication(
+        candidate_id=candidate.id,
+        type=CommunicationType.EMAIL,
+        direction=CommunicationDirection.OUTGOING,
+        status=status_comm,
+        subject=subject,
+        content_preview=(f"Email failed: {err_msg}" if err_msg else preview)[:255],
+        created_by=current_user.id,
+    )
+    db.add(comm)
+
+    act = ActivityLog(
+        candidate_id=candidate.id,
+        activity_type=ActivityType.EMAIL,
+        title=(
+            "Interview Invite Sent (Email)"
+            if status_comm == CommunicationStatus.SENT
+            else "Interview Invite Failed (Email)"
+        ),
+        description=(
+            f"Invite emailed to {candidate_email}"
+            + (f" (CC: {', '.join(cc_emails)})" if cc_emails else "")
+            + (f". Error: {err_msg}" if err_msg else ".")
+        ),
+        created_by_user_id=current_user.id,
+    )
+    db.add(act)
+    db.commit()
+
+    if status_comm == CommunicationStatus.FAILED:
+        raise HTTPException(status_code=400, detail=err_msg)
+
+    return {"status": "success", "to_email": candidate_email, "cc_emails": cc_emails}
 
 
 

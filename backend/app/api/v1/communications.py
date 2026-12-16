@@ -135,7 +135,7 @@ def create_communication(
 def list_candidate_communications(
     candidate_id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     get_candidate_for_user(db, candidate_id, user)
     rows = db.scalars(

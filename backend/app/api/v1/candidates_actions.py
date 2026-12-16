@@ -21,6 +21,7 @@ from app.core.salary_sheet import fold_key, validate_package
 from app.core.offer_cc import head_office_forwarding_cc_emails, offer_cc_emails
 from app.core.branding import brand_is_river, brand_label, brand_setting
 from app.services.stage_emails import send_on_hold_email, send_rejection_email
+from app.services.approval_service import send_candidate_for_approval, submit_approver_decision
 from app.core.positions import positions_for
 from app.core.config import settings
 from app.models.candidate import Candidate
@@ -40,7 +41,7 @@ from app.models.enums import (
     EvaluationVerdict,
     InterviewStatus,
 )
-from app.schemas.candidate import CandidateOut, DocumentOut, StageChange, StageHistoryOut, ActivityLogOut, VisitScheduleUpdate, WhatsAppInviteCreate, WhatsAppTemplateSave, CandidateDepartmentUpdate, CandidateIdentityUpdate, OfferAcceptanceEmailPreview, SendOfferAcceptanceEmailRequest
+from app.schemas.candidate import CandidateOut, DocumentOut, StageChange, ApproverDecisionRequest, StageHistoryOut, ActivityLogOut, VisitScheduleUpdate, WhatsAppInviteCreate, WhatsAppTemplateSave, CandidateDepartmentUpdate, CandidateIdentityUpdate, OfferAcceptanceEmailPreview, SendOfferAcceptanceEmailRequest
 from app.services.workflow import transition, transition_prerequisites
 from app.services.doubletick import (
     send_template,
@@ -116,7 +117,7 @@ def _safe_photo_filename(candidate: Candidate, media_type: str | None, raw_path:
 def get_photo_file(
     id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     """Stream candidate photo bytes as an attachment named after the candidate."""
     row = get_candidate_for_user(db, id, user)
@@ -172,7 +173,7 @@ def get_photo_file(
 def get_resume(
     id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     get_candidate_for_user(db, id, user)
     doc = _get_resume_document(db, id)
@@ -185,7 +186,7 @@ def get_resume(
 def get_resume_file(
     id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     """Stream resume bytes through the API (faster than client-side signed URL fetch)."""
     get_candidate_for_user(db, id, user)
@@ -293,7 +294,7 @@ def unhold_candidate(
 def history(
     id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     get_candidate_for_user(db, id, user)
     return list(db.scalars(select(StageHistory).where(StageHistory.candidate_id == id).order_by(StageHistory.created_at)))
@@ -302,7 +303,7 @@ def history(
 def get_activity_logs(
     id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     get_candidate_for_user(db, id, user)
     return list(db.scalars(select(ActivityLog).where(ActivityLog.candidate_id == id).order_by(ActivityLog.created_at.desc())))
@@ -513,14 +514,23 @@ def send_whatsapp_invite(
     if is_online:
         online_platform = (vars_map.get("onlinePlatform") or "").strip().upper()
         is_telephonic = online_platform == "TELEPHONIC"
-        channel_label = "Telephonic" if is_telephonic else "Google Meet"
+        is_whatsapp_video = online_platform == "WHATSAPP_VIDEO"
+        channel_label = (
+            "Telephonic"
+            if is_telephonic
+            else ("WhatsApp Video Call" if is_whatsapp_video else "Google Meet")
+        )
         if not (vars_map.get("branchName") or "").strip():
             vars_map["branchName"] = f"Online ({channel_label})"
         if not (vars_map.get("mapsLink") or "").strip():
             vars_map["mapsLink"] = (
                 "Telephonic"
                 if is_telephonic
-                else ((vars_map.get("meetingLink") or "").strip() or "Google Meet")
+                else (
+                    "WhatsApp Video Call"
+                    if is_whatsapp_video
+                    else ((vars_map.get("meetingLink") or "").strip() or "Google Meet")
+                )
             )
         if not (vars_map.get("meetingPoint") or "").strip():
             vars_map["meetingPoint"] = f"Online ({channel_label})"
@@ -1887,4 +1897,45 @@ def resend_on_hold_email(
     db.refresh(row)
     if status != "SENT":
         raise HTTPException(status_code=502, detail=error or "Could not resend the on-hold email.")
+    return to_candidate_out(row, id in resume_candidate_ids(db, [id]), db, viewer=user)
+
+
+@router.post("/{id}/send-for-approval", response_model=CandidateOut)
+def send_for_approver_review(
+    id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR)),
+):
+    """Send a CSS+ candidate for Jerry's optional approval without blocking HO workflow."""
+    row = db.scalar(select(Candidate).options(joinedload(Candidate.profile)).where(Candidate.id == id))
+    if not row:
+        raise HTTPException(status_code=404, detail="Not found.")
+    assert_candidate_access(user, row, db)
+    send_candidate_for_approval(db, row, user)
+    db.commit()
+    db.refresh(row)
+    return to_candidate_out(row, id in resume_candidate_ids(db, [id]), db, viewer=user)
+
+
+@router.post("/{id}/approver-decision", response_model=CandidateOut)
+def save_approver_decision(
+    id: UUID,
+    body: ApproverDecisionRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.APPROVER, UserRole.ADMIN)),
+):
+    """Save Jerry's interview notes and/or mark candidate as approved."""
+    row = db.scalar(select(Candidate).options(joinedload(Candidate.profile)).where(Candidate.id == id))
+    if not row:
+        raise HTTPException(status_code=404, detail="Not found.")
+    assert_candidate_access(user, row, db)
+    submit_approver_decision(
+        db,
+        row,
+        user,
+        action=body.action,
+        interview_notes=body.interview_notes,
+    )
+    db.commit()
+    db.refresh(row)
     return to_candidate_out(row, id in resume_candidate_ids(db, [id]), db, viewer=user)

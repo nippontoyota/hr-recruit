@@ -43,6 +43,7 @@ class CandidateListQuery(BaseModel):
     # query-list parameters instead of evaluating it.
     stage: list[PipelineStage] = Field(default=[])
     offer_status: list[str] = Field(default=[], max_length=10)
+    approver_status: list[str] = Field(default=[], max_length=5)
     branch: list[str] = Field(default=[], max_length=50)
     source: list[str] = Field(default=[], max_length=50)
     position: str | None = Field(default=None, max_length=255)
@@ -77,7 +78,7 @@ class CandidateListQuery(BaseModel):
         cleaned = str(value).strip()
         return cleaned or None
 
-    @field_validator("offer_status", "branch", "source", "next_action", mode="before")
+    @field_validator("offer_status", "approver_status", "branch", "source", "next_action", mode="before")
     @classmethod
     def clean_lists(cls, value):
         if value is None:
@@ -110,6 +111,7 @@ def get_candidate_list_query(
     search: str | None = Query(default=None, max_length=120),
     stage: list[PipelineStage] = Query(default=[]),
     offer_status: list[str] = Query(default=[]),
+    approver_status: list[str] = Query(default=[]),
     branch: list[str] = Query(default=[]),
     source: list[str] = Query(default=[]),
     position: str | None = Query(default=None, max_length=255),
@@ -132,6 +134,7 @@ def get_candidate_list_query(
             search=search,
             stage=stage,
             offer_status=offer_status,
+            approver_status=approver_status,
             branch=branch,
             source=source,
             position=position,

@@ -160,6 +160,7 @@ export default function CandidatesList() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
   const isHoHr = user?.role === 'HO_HR';
+  const isApprover = user?.role === 'APPROVER';
   const canRegister = user?.role === 'LOCAL_HR';
   // const canExport = user?.role === 'HO_HR' || user?.role === 'ADMIN';
   const canUploadSalary = isHoHr;
@@ -188,7 +189,7 @@ export default function CandidatesList() {
     activeFilterCount,
     limit,
     refetch: fetchCandidatesList
-  } = useCandidatesList(1, 50);
+  } = useCandidatesList(1, 50, isApprover ? { approverStatuses: ['PENDING'] } : undefined);
 
   const [resumingId, setResumingId] = useState<string | null>(null);
 
@@ -294,7 +295,17 @@ export default function CandidatesList() {
   };
 
 
-  const filtersActive = Boolean(searchQuery || stageFilter || selectedQueue || activeFilterCount);
+  const activeApproverFilter = (advancedQuery.approverStatuses?.[0] as 'PENDING' | 'APPROVED' | undefined) ?? '';
+  const filtersActive = Boolean(
+    searchQuery || stageFilter || selectedQueue || activeFilterCount || (!isApprover && (advancedQuery.approverStatuses?.length ?? 0) > 0),
+  );
+  const setApproverFilter = (status: 'PENDING' | 'APPROVED' | '') => {
+    setAdvancedQuery((prev) => ({
+      ...prev,
+      approverStatuses: status ? [status] : [],
+    }));
+    setPage(1);
+  };
   const showEmptyRoster = !loading && !loadError && candidates.length === 0 && !filtersActive;
   const noMatches = !loading && !loadError && candidates.length > 0 && filteredCandidates.length === 0;
   const hasOnHoldWithResume = filteredCandidates.some(
@@ -305,7 +316,11 @@ export default function CandidatesList() {
   const hasPendingCases = (pendingCasesCount ?? 0) > 0;
   const isPendingCasesActive = stageFilter === 'SENT_TO_HO';
 
-  const stageOptions = user?.role === 'HO_HR' || user?.role === 'ADMIN' ? HO_STAGE_FILTERS : BRANCH_STAGE_FILTERS;
+  const stageOptions = isApprover
+    ? []
+    : user?.role === 'HO_HR' || user?.role === 'ADMIN'
+      ? HO_STAGE_FILTERS
+      : BRANCH_STAGE_FILTERS;
   const activeStages = stageFilter ? [stageFilter] : advancedQuery.stages;
   const selectedStageOption = stageOptions.find(
     (opt) => opt.stages.length === activeStages.length && opt.stages.every((stage, idx) => stage === activeStages[idx])
@@ -328,18 +343,60 @@ export default function CandidatesList() {
   return (
     <>
       {isAdmin && <PageHeader title="Candidates" />}
+      {isApprover && (
+        <PageHeader
+          title="Approvals"
+          description="Candidates sent by Head Office HR for your review and final approval."
+        />
+      )}
 
       <div className="space-y-5 pb-8">
-          <RecentOpeningsCard />
+          {!isApprover && <RecentOpeningsCard />}
 
-          <WorkQueueSummary
-            counts={queueCounts}
-            totalCandidates={queueCounts['OVERVIEW'] ?? totalCount}
-            candidates={candidates}
-            selectedQueue={selectedQueue}
-            onQueueChange={setQueue}
-            isLoading={loading || queuesLoading}
-          />
+          {isApprover ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {([
+                { value: 'PENDING' as const, label: 'Waiting for Approval', count: queueCounts['APPROVAL_PENDING'] },
+                { value: 'APPROVED' as const, label: 'Approved', count: queueCounts['APPROVAL_APPROVED'] },
+                { value: '' as const, label: 'All Sent', count: queueCounts['OVERVIEW'] },
+              ]).map((tab) => {
+                const active = activeApproverFilter === tab.value;
+                return (
+                  <button
+                    key={tab.value || 'ALL'}
+                    type="button"
+                    onClick={() => setApproverFilter(tab.value)}
+                    className={cn(
+                      'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer',
+                      active
+                        ? tab.value === 'APPROVED'
+                          ? 'border-emerald-300 bg-emerald-100/80 text-emerald-950 shadow-2xs'
+                          : tab.value === 'PENDING'
+                            ? 'border-amber-300 bg-amber-100/80 text-amber-950 shadow-2xs'
+                            : 'border-slate-300 bg-slate-100 text-slate-900 shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && (
+                      <span className="rounded-md bg-black/5 px-1.5 py-0.5 text-[11px] font-bold tabular-nums">
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <WorkQueueSummary
+              counts={queueCounts}
+              totalCandidates={queueCounts['OVERVIEW'] ?? totalCount}
+              candidates={candidates}
+              selectedQueue={selectedQueue}
+              onQueueChange={setQueue}
+              isLoading={loading || queuesLoading}
+            />
+          )}
           <CandidateFilters
             searchQuery={searchQuery}
             onSearchChange={(value) => { setSearchQuery(value); setPage(1); }}
@@ -454,11 +511,17 @@ export default function CandidatesList() {
           ) : showEmptyRoster ? (
             <div className="py-12">
               <EmptyState
-                title="No candidates yet"
+                title={isApprover ? 'No candidates here' : 'No candidates yet'}
                 description={
-                  canRegister
-                    ? 'No candidates have applied or been registered under your recruiter profile yet.'
-                    : 'No Head Office candidates yet. Salary sheets apply after HO interviews.'
+                  isApprover
+                    ? activeApproverFilter === 'PENDING'
+                      ? 'No candidates are currently waiting for your approval.'
+                      : activeApproverFilter === 'APPROVED'
+                        ? 'No candidates approved by you yet.'
+                        : 'No candidates have been sent for your approval yet.'
+                    : canRegister
+                      ? 'No candidates have applied or been registered under your recruiter profile yet.'
+                      : 'No Head Office candidates yet. Salary sheets apply after HO interviews.'
                 }
                 icon={<Users className="w-8 h-8 opacity-50" />}
                 action={
@@ -480,7 +543,13 @@ export default function CandidatesList() {
                     <th className="pl-4 text-left!"><HeaderSort label="Candidate" field="full_name" query={advancedQuery} onSort={() => handleSort('full_name')} /></th>
                     <th><HeaderSort label="Position" field="position_applied_for" query={advancedQuery} onSort={() => handleSort('position_applied_for')} /></th>
                     <th><HeaderSort label="Stage" field="current_stage" query={advancedQuery} onSort={() => handleSort('current_stage')} /></th>
-                    <th><HeaderSort label="Offer response" field="offer_status" query={advancedQuery} onSort={() => handleSort('offer_status')} /></th>
+                    <th>
+                      {isApprover ? (
+                        <span className="font-bold">Approval Status</span>
+                      ) : (
+                        <HeaderSort label="Offer response" field="offer_status" query={advancedQuery} onSort={() => handleSort('offer_status')} />
+                      )}
+                    </th>
                     <th><HeaderSort label="Branch" field="branch_location" query={advancedQuery} onSort={() => handleSort('branch_location')} /></th>
                     <th><HeaderSort label="Source" field="source" query={advancedQuery} onSort={() => handleSort('source')} /></th>
                     <th><HeaderSort label="Date added" field="created_at" query={advancedQuery} onSort={() => handleSort('created_at')} /></th>
@@ -595,6 +664,16 @@ export default function CandidatesList() {
                             <Badge variant="outline" className={getStagePillClass(candidate.current_stage)}>
                               {stageLabel(candidate.current_stage)}
                             </Badge>
+                            {!isApprover && (isHoHr || isAdmin) && candidate.approver_status === 'PENDING' && (
+                              <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+                                Jerry: Pending
+                              </span>
+                            )}
+                            {!isApprover && (isHoHr || isAdmin) && candidate.approver_status === 'APPROVED' && (
+                              <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
+                                Jerry: Approved
+                              </span>
+                            )}
                             {isLocalHrLocked(candidate) && candidate.current_stage !== 'SENT_TO_HO' && (
                               <span className="text-[11px] font-medium text-info">
                                 Sent to HO
@@ -603,7 +682,13 @@ export default function CandidatesList() {
                           </div>
                         </td>
                         <td>
-                          {candidate.offer_status === 'ACCEPTED' ? (
+                          {isApprover ? (
+                            candidate.approver_status === 'APPROVED' ? (
+                              <Badge variant="success">Approved</Badge>
+                            ) : (
+                              <Badge variant="warning">Waiting for Approval</Badge>
+                            )
+                          ) : candidate.offer_status === 'ACCEPTED' ? (
                             <Badge variant="success">Accepted</Badge>
                           ) : candidate.offer_status === 'DECLINED' ? (
                             <Badge variant="destructive">Rejected</Badge>
@@ -638,7 +723,7 @@ export default function CandidatesList() {
                                   candidateName={candidate.full_name}
                                   hasResume={candidate.has_resume}
                                   variant="icon"
-                                  allowReplace={!isLocalHrLocked(candidate)}
+                                  allowReplace={!isApprover && !isLocalHrLocked(candidate)}
                                   onClick={(e) => e.stopPropagation()}
                                 />
                               ) : showUnhold ? (

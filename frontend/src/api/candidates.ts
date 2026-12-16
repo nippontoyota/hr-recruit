@@ -20,6 +20,7 @@ export interface CommunicationRecord {
 import { request } from './client';
 import { setCachedCandidateEvaluations } from './evaluations';
 import { candidateQueryParams, type CandidateListQueryState } from '../lib/candidateListQuery';
+import { preparePhotoForUpload } from '../lib/imageCompression';
 
 export interface PaginatedCandidates {
   data: Candidate[];
@@ -358,6 +359,27 @@ export const completeBackgroundVerification = async (candidateId: string): Promi
   return response.data;
 };
 
+export const sendCandidateForApproval = async (candidateId: string): Promise<Candidate> => {
+  invalidateCandidateCache(candidateId);
+  const response = await request('POST', `/candidates/${candidateId}/send-for-approval`);
+  if (response.data) {
+    candidateCache.set(candidateId, { data: response.data, ts: Date.now() });
+  }
+  return response.data;
+};
+
+export const submitApproverDecision = async (
+  candidateId: string,
+  payload: { action: 'APPROVE' | 'SAVE_NOTES'; interview_notes?: string },
+): Promise<Candidate> => {
+  invalidateCandidateCache(candidateId);
+  const response = await request('POST', `/candidates/${candidateId}/approver-decision`, payload);
+  if (response.data) {
+    candidateCache.set(candidateId, { data: response.data, ts: Date.now() });
+  }
+  return response.data;
+};
+
 export interface SalaryDataUpdatePayload {
   designation?: string;
   department?: string;
@@ -612,12 +634,43 @@ type PublicUploadManifest = {
   signed_url: string;
 };
 
+const MAX_PROXY_FALLBACK_BYTES = 4 * 1024 * 1024;
+
+function isDirectUploadNetworkError(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof Error) {
+    return /failed to fetch|load failed|networkerror|network request failed/i.test(error.message);
+  }
+  return false;
+}
+
+async function uploadPublicFileViaProxy(
+  token: string,
+  kind: PublicUploadKind,
+  file: File,
+): Promise<void> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const endpoint =
+    kind === 'photo'
+      ? `/candidates/public-photo/${token}`
+      : `/candidates/public-resume/${token}`;
+  await request('POST', endpoint, formData, { timeoutMs: 60_000 });
+}
+
 async function uploadPublicCandidateFiles(
   token: string,
   files: PublicUploadFile[],
 ): Promise<PublicUploadManifest[]> {
+  const preparedFiles = await Promise.all(
+    files.map(async ({ kind, file }) => ({
+      kind,
+      file: kind === 'photo' ? await preparePhotoForUpload(file) : file,
+    })),
+  );
+
   const signed = await request('POST', `/candidates/public-upload-urls/${token}`, {
-    files: files.map(({ kind, file }) => ({
+    files: preparedFiles.map(({ kind, file }) => ({
       kind,
       file_name: file.name,
       content_type: file.type || 'application/octet-stream',
@@ -625,15 +678,17 @@ async function uploadPublicCandidateFiles(
     })),
   }, { timeoutMs: 30_000 });
   const manifests = signed.data.files as PublicUploadManifest[];
-  const byKind = new Map(files.map((entry) => [entry.kind, entry.file]));
-  if (manifests.length !== files.length || manifests.some((manifest) => !byKind.has(manifest.kind))) {
+  const byKind = new Map(preparedFiles.map((entry) => [entry.kind, entry.file]));
+  if (manifests.length !== preparedFiles.length || manifests.some((manifest) => !byKind.has(manifest.kind))) {
     throw new Error('The upload manifest was incomplete. Please retry.');
   }
 
-  await Promise.all(manifests.map(async (manifest) => {
+  const outcomes = await Promise.all(manifests.map(async (manifest) => {
     const file = byKind.get(manifest.kind);
     if (!file) throw new Error(`Missing ${manifest.kind} file.`);
     let lastError: unknown;
+    let shouldTryProxy = false;
+
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const uploadResponse = await fetch(manifest.signed_url, {
@@ -642,28 +697,48 @@ async function uploadPublicCandidateFiles(
           body: file,
         });
         if (!uploadResponse.ok) {
+          if (uploadResponse.status >= 500) {
+            shouldTryProxy = true;
+          }
           throw new Error(`Storage upload failed (${uploadResponse.status}).`);
         }
-        return;
-      } catch (error: any) {
-        if (error?.message === 'Failed to fetch' || error instanceof TypeError) {
-          lastError = new Error(`Network Error: We couldn't upload your ${manifest.kind}. This is usually caused by an Ad Blocker, a VPN, a restricted network, or a server configuration issue. Please turn off Ad Blockers and VPNs, or try a different browser.`);
+        return { manifest, viaProxy: false };
+      } catch (error: unknown) {
+        if (isDirectUploadNetworkError(error)) {
+          shouldTryProxy = true;
+          lastError = new Error(
+            `Network Error: We couldn't upload your ${manifest.kind}. This is usually caused by an Ad Blocker, a VPN, a restricted network, or a server configuration issue. Please turn off Ad Blockers and VPNs, or try a different browser.`,
+          );
         } else {
           lastError = error;
         }
       }
     }
+
+    if (shouldTryProxy) {
+      if (file.size <= MAX_PROXY_FALLBACK_BYTES) {
+        await uploadPublicFileViaProxy(token, manifest.kind, file);
+        return { manifest, viaProxy: true };
+      }
+      throw new Error(
+        `Your ${manifest.kind} could not be uploaded directly and exceeds the 4 MB fallback limit. Please upload a smaller file (under 4 MB) or switch networks.`,
+      );
+    }
+
     throw lastError;
   }));
 
-  await request('POST', `/candidates/public-upload-confirms/${token}`, {
-    files: manifests.map((manifest) => ({
-      kind: manifest.kind,
-      path: manifest.path,
-      file_name: manifest.file_name,
-      content_type: manifest.content_type,
-      file_size: byKind.get(manifest.kind)?.size || 0,
-    })),
-  }, { timeoutMs: 30_000 });
+  const directManifests = outcomes.filter((item) => !item.viaProxy).map((item) => item.manifest);
+  if (directManifests.length > 0) {
+    await request('POST', `/candidates/public-upload-confirms/${token}`, {
+      files: directManifests.map((manifest) => ({
+        kind: manifest.kind,
+        path: manifest.path,
+        file_name: manifest.file_name,
+        content_type: manifest.content_type,
+        file_size: byKind.get(manifest.kind)?.size || 0,
+      })),
+    }, { timeoutMs: 30_000 });
+  }
   return manifests;
 }

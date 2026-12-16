@@ -64,7 +64,11 @@ function writeCandidateListCache(key: string, data: Candidate[], totalCount: num
   }
 }
 
-export function useCandidatesList(initialPage = 1, initialLimit = 50) {
+export function useCandidatesList(
+  initialPage = 1,
+  initialLimit = 50,
+  initialOverrides?: Partial<CandidateListQueryState>,
+) {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [queueCounts, setQueueCounts] = useState<Record<string, number>>({});
@@ -79,7 +83,10 @@ export function useCandidatesList(initialPage = 1, initialLimit = 50) {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<PipelineStage | ''>('');
-  const [advancedQuery, setAdvancedQuery] = useState<CandidateListQueryState>(emptyCandidateListQuery);
+  const [advancedQuery, setAdvancedQuery] = useState<CandidateListQueryState>(() => ({
+    ...emptyCandidateListQuery(),
+    ...initialOverrides,
+  }));
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(searchQuery), 250);

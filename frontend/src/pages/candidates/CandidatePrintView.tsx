@@ -7,9 +7,11 @@ import { LoadingSpinner, EmptyState } from '../../components/ui';
 import { FileX, Home, ArrowLeft } from 'lucide-react';
 import { HoReviewPacket } from '../../components/candidates/HoReviewPacket';
 import { isAbortError } from '../../lib/utils';
+import { useAuth } from '../../auth';
 
 export default function CandidatePrintView() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
@@ -79,7 +81,7 @@ export default function CandidatePrintView() {
         candidate={candidate}
         evaluations={evaluations}
         includeCss={true}
-        includeSalaryProposal={true}
+        includeSalaryProposal={user?.role !== 'APPROVER'}
       />
     </div>
   );

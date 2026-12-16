@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -788,6 +788,11 @@ class CandidateOut(BaseModel):
     background_verification_completed_at: datetime | None = None
     ho_handover_blockers: list[str] = []
     offer_blockers: list[str] = []
+    approver_status: str | None = None
+    approver_sent_at: datetime | None = None
+    approver_approved_at: datetime | None = None
+    approver_notes: str | None = None
+    approver_reviewed_by: str | None = None
 
     @field_validator("technical_test_verified", "background_verification_completed", mode="before")
     @classmethod
@@ -839,6 +844,9 @@ class CandidateListOut(BaseModel):
     has_resume: bool = False
     is_rejoining: bool = False
     handed_over_to_ho: bool = False
+    approver_status: str | None = None
+    approver_sent_at: datetime | None = None
+    approver_approved_at: datetime | None = None
     work_state: CandidateWorkState | None = None
 
 
@@ -861,6 +869,11 @@ class VisitScheduleUpdate(BaseModel):
     visit_time: str | None = None
     visit_maps_link: str | None = None
     visit_instructions: str | None = None
+
+
+class ApproverDecisionRequest(BaseModel):
+    action: Literal["APPROVE", "SAVE_NOTES"] = "APPROVE"
+    interview_notes: str | None = Field(default=None, max_length=5000)
 
 
 class CandidateDepartmentUpdate(BaseModel):

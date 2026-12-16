@@ -206,9 +206,12 @@ async def save_photo_for_candidate(
         allowed_content_types=_PHOTO_CONTENT_TYPES,
         label="photo",
     )
-    suffix = Path(file.filename or "photo").suffix.lower()
+    content_type = (file.content_type or "").lower()
+    suffix = Path(file.filename or "photo").suffix.lower() or (
+        ".png" if content_type == "image/png" else ".webp" if content_type == "image/webp" else ".jpg"
+    )
     storage_path = f"candidates/{candidate.id}/photo-{uuid4().hex}{suffix}"
-    storage.upload_object(storage_path, data, file.content_type or "application/octet-stream")
+    storage.upload_object(storage_path, data, content_type or "application/octet-stream")
 
     profile = candidate.profile
     if profile is None:

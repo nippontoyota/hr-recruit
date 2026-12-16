@@ -538,5 +538,210 @@ def test_generate_evaluation_token_regenerate_blocked_when_evaluated():
     assert "already evaluated" in exc_info.value.detail
 
 
+def test_send_evaluation_email_invite_physical_sends_with_ho_and_branch_cc():
+    from app.api.v1.evaluations import send_evaluation_email_invite
+    from app.models.enums import CommunicationStatus, CommunicationType
+
+    eval_id = uuid4()
+    candidate_id = uuid4()
+    evaluation = SimpleNamespace(
+        id=eval_id,
+        candidate_id=candidate_id,
+        type=EvaluationType.HQ_INTERVIEW_1,
+        interview_mode=InterviewMode.PHYSICAL,
+        scheduled_time=datetime(2026, 12, 5, 4, 10, tzinfo=UTC),
+        location_or_link="Nippon Toyota, Kalamassery (Floor 3rd – Sales Training Room / HR Department)",
+    )
+    candidate = SimpleNamespace(
+        id=candidate_id,
+        full_name="Anu Nithin",
+        email="anu@example.com",
+        position_applied_for="Service Advisor",
+        department="Service",
+        branch_location="Kalamassery",
+        brand=None,
+        profile=None,
+    )
+    db = MagicMock()
+    db.get.return_value = evaluation
+    ho_user = SimpleNamespace(id=uuid4(), role=UserRole.HO_HR, full_name="Mathew Paul")
+    sent = {}
+
+    def capture_send(**kwargs):
+        sent.update(kwargs)
+        return True
+
+    with patch("app.api.v1.evaluations.get_candidate_for_user", return_value=candidate), patch(
+        "app.api.v1.evaluations.send_email", side_effect=capture_send
+    ):
+        res = send_evaluation_email_invite(eval_id, db=db, current_user=ho_user)
+
+    assert res["status"] == "success"
+    assert res["to_email"] == "anu@example.com"
+    assert sent["to_email"] == "anu@example.com"
+    assert sent["cc_emails"] == [
+        "recruitment@nippontoyota.com",
+        "naveen@nippontoyota.com",
+        "jerry@nippontoyota.com",
+        "hrkly@nippontoyota.com",
+    ]
+    assert "Service Advisor" in sent["subject"]
+    assert "Nippon Toyota, Kalamassery" in sent["body_html"]
+    added_objs = [call.args[0] for call in db.add.call_args_list]
+    comms = [obj for obj in added_objs if getattr(obj, "type", None) == CommunicationType.EMAIL]
+    assert len(comms) == 1
+    assert comms[0].status == CommunicationStatus.SENT
+
+
+def test_send_evaluation_email_invite_online_google_meet_and_telephonic():
+    from app.api.v1.evaluations import send_evaluation_email_invite
+
+    eval_id = uuid4()
+    candidate_id = uuid4()
+    candidate = SimpleNamespace(
+        id=candidate_id,
+        full_name="Rahul V",
+        email="rahul@example.com",
+        position_applied_for="Technician",
+        department="Service",
+        branch_location="Muvattupuzha",
+        brand=None,
+        profile=None,
+    )
+    ho_user = SimpleNamespace(id=uuid4(), role=UserRole.HO_HR, full_name="Mathew Paul")
+    db = MagicMock()
+    db.scalar.return_value = "hrmpa@nippontoyota.com"
+
+    meet_eval = SimpleNamespace(
+        id=eval_id,
+        candidate_id=candidate_id,
+        type=EvaluationType.HQ_INTERVIEW_1,
+        interview_mode=InterviewMode.ONLINE,
+        scheduled_time=datetime(2026, 12, 5, 4, 10, tzinfo=UTC),
+        location_or_link="https://meet.google.com/abc-defg-hij",
+    )
+    db.get.return_value = meet_eval
+    sent_meet = {}
+    with patch("app.api.v1.evaluations.get_candidate_for_user", return_value=candidate), patch(
+        "app.api.v1.evaluations.send_email", side_effect=lambda **kw: sent_meet.update(kw)
+    ):
+        send_evaluation_email_invite(eval_id, db=db, current_user=ho_user)
+
+    assert "Online (Google Meet)" in sent_meet["body_html"]
+    assert "https://meet.google.com/abc-defg-hij" in sent_meet["body_html"]
+    assert "hrmpa@nippontoyota.com" in sent_meet["cc_emails"]
+
+    tel_eval = SimpleNamespace(
+        id=eval_id,
+        candidate_id=candidate_id,
+        type=EvaluationType.HQ_INTERVIEW_1,
+        interview_mode=InterviewMode.ONLINE,
+        scheduled_time=datetime(2026, 12, 5, 4, 10, tzinfo=UTC),
+        location_or_link="Telephonic",
+    )
+    db.get.return_value = tel_eval
+    sent_tel = {}
+    with patch("app.api.v1.evaluations.get_candidate_for_user", return_value=candidate), patch(
+        "app.api.v1.evaluations.send_email", side_effect=lambda **kw: sent_tel.update(kw)
+    ):
+        send_evaluation_email_invite(eval_id, db=db, current_user=ho_user)
+
+    assert "Online (Telephonic)" in sent_tel["body_html"]
+    assert "keep your phone available" in sent_tel["body_html"]
+
+    wa_eval = SimpleNamespace(
+        id=eval_id,
+        candidate_id=candidate_id,
+        type=EvaluationType.HQ_INTERVIEW_1,
+        interview_mode=InterviewMode.ONLINE,
+        scheduled_time=datetime(2026, 12, 5, 4, 10, tzinfo=UTC),
+        location_or_link="WhatsApp Video Call",
+    )
+    db.get.return_value = wa_eval
+    sent_wa = {}
+    with patch("app.api.v1.evaluations.get_candidate_for_user", return_value=candidate), patch(
+        "app.api.v1.evaluations.send_email", side_effect=lambda **kw: sent_wa.update(kw)
+    ):
+        send_evaluation_email_invite(eval_id, db=db, current_user=ho_user)
+
+    assert "Online (WhatsApp Video Call)" in sent_wa["body_html"]
+    assert "keep your phone available on WhatsApp" in sent_wa["body_html"]
+
+
+def test_send_evaluation_email_invite_validates_email_schedule_failure_and_role():
+    from app.api.v1.evaluations import send_evaluation_email_invite
+    from app.models.enums import CommunicationStatus, CommunicationType
+    from app.services.email import EmailSendError
+
+    eval_id = uuid4()
+    candidate_id = uuid4()
+    evaluation = SimpleNamespace(
+        id=eval_id,
+        candidate_id=candidate_id,
+        type=EvaluationType.HQ_INTERVIEW_1,
+        interview_mode=InterviewMode.ONLINE,
+        scheduled_time=datetime(2026, 12, 5, 4, 10, tzinfo=UTC),
+        location_or_link="Telephonic",
+    )
+    ho_user = SimpleNamespace(id=uuid4(), role=UserRole.HO_HR, full_name="Mathew Paul")
+    db = MagicMock()
+    db.get.return_value = evaluation
+
+    # Missing candidate email -> 400
+    no_email_cand = SimpleNamespace(id=candidate_id, email="", profile=None)
+    with patch("app.api.v1.evaluations.get_candidate_for_user", return_value=no_email_cand):
+        with pytest.raises(HTTPException) as exc_info:
+            send_evaluation_email_invite(eval_id, db=db, current_user=ho_user)
+    assert exc_info.value.status_code == 400
+    assert "email address" in exc_info.value.detail
+
+    # Unsaved schedule -> 400
+    evaluation.scheduled_time = None
+    with_email_cand = SimpleNamespace(
+        id=candidate_id, email="anu@example.com", full_name="Anu", branch_location="Kalamassery", brand=None, profile=None
+    )
+    with patch("app.api.v1.evaluations.get_candidate_for_user", return_value=with_email_cand):
+        with pytest.raises(HTTPException) as exc_sched:
+            send_evaluation_email_invite(eval_id, db=db, current_user=ho_user)
+    assert exc_sched.value.status_code == 400
+    assert "Save the interview schedule" in exc_sched.value.detail
+
+    # SMTP failure logs FAILED and raises 400
+    evaluation.scheduled_time = datetime(2026, 12, 5, 4, 10, tzinfo=UTC)
+    db.add.reset_mock()
+    with patch("app.api.v1.evaluations.get_candidate_for_user", return_value=with_email_cand), patch(
+        "app.api.v1.evaluations.send_email", side_effect=EmailSendError("SMTP down")
+    ):
+        with pytest.raises(HTTPException) as exc_smtp:
+            send_evaluation_email_invite(eval_id, db=db, current_user=ho_user)
+    assert exc_smtp.value.status_code == 400
+    assert "SMTP down" in exc_smtp.value.detail
+    comms = [
+        call.args[0]
+        for call in db.add.call_args_list
+        if getattr(call.args[0], "type", None) == CommunicationType.EMAIL
+    ]
+    assert len(comms) == 1
+    assert comms[0].status == CommunicationStatus.FAILED
+
+    # LOCAL_HR rejected with 403 via HTTP router
+    local_hr = User(
+        id=uuid4(),
+        email="branch@nippon.test",
+        hashed_password="x",
+        full_name="Local HR",
+        role=UserRole.LOCAL_HR,
+        branch_location="Kalamassery",
+        is_active=True,
+    )
+    app.dependency_overrides[get_current_active_user] = lambda: local_hr
+    try:
+        resp = client.post(f"/api/v1/evaluations/{eval_id}/send-email-invite")
+    finally:
+        app.dependency_overrides.clear()
+    assert resp.status_code == 403
+
+
+
 
 

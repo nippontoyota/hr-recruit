@@ -5,7 +5,7 @@ from typing import Iterator
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, String, and_, case, cast, exists, func, or_, select
-from sqlalchemy.orm import Session, joinedload, load_only
+from sqlalchemy.orm import Session, aliased, joinedload, load_only
 
 from app.core.ho_pipeline import HO_HANDOVER_STAGES, HO_HR_PIPELINE_STAGES
 from app.core.branding import NIPPON_TOYOTA, RIVER, brand_is_river
@@ -78,9 +78,25 @@ def candidate_work_state_load_options():
     )
 
 
+def _approver_status_expr(profile_model=CandidateProfile):
+    return profile_model.raw_data["approver_review"]["status"].astext
+
+
+def _approver_profile_exists(statuses: tuple[str, ...]):
+    profile_alias = aliased(CandidateProfile)
+    return exists(
+        select(profile_alias.id).where(
+            profile_alias.candidate_id == Candidate.id,
+            _approver_status_expr(profile_alias).in_(statuses),
+        )
+    )
+
+
 def _role_predicate(user: User):
     if user.role in (UserRole.ADMIN, UserRole.HO_HR):
         return Candidate.current_stage.in_(HO_HR_PIPELINE_STAGES)
+    if user.role == UserRole.APPROVER:
+        return _approver_profile_exists(("PENDING", "APPROVED"))
     if user.role == UserRole.LOCAL_HR:
         brand_clause = (
             Candidate.brand == RIVER
@@ -210,6 +226,10 @@ def build_candidate_list_query(user: User, query: CandidateListQuery) -> Select:
         statement = statement.where(Candidate.current_stage.in_(expanded_stages))
     if query.offer_status:
         statement = statement.where(Candidate.offer_status.in_(query.offer_status))
+    if query.approver_status:
+        statuses = tuple(s.upper() for s in query.approver_status if s.strip())
+        if statuses:
+            statement = statement.where(_approver_profile_exists(statuses))
     if query.branch:
         statement = statement.where(Candidate.branch_location.in_(query.branch))
     if query.source:
@@ -307,6 +327,9 @@ def build_candidate_list_metadata_query(statement: Select) -> Select:
         Candidate.current_stage.in_(HO_HANDOVER_STAGES),
         reached_head_office,
     ).label("_handed_over")
+    approver_status = _approver_status_expr().label("_approver_status")
+    approver_sent_at = CandidateProfile.raw_data["approver_review"]["sent_at"].astext.label("_approver_sent_at")
+    approver_approved_at = CandidateProfile.raw_data["approver_review"]["approved_at"].astext.label("_approver_approved_at")
 
     return (
         statement.outerjoin(CandidateProfile, CandidateProfile.candidate_id == Candidate.id)
@@ -315,6 +338,9 @@ def build_candidate_list_metadata_query(statement: Select) -> Select:
             resolved_email,
             has_resume,
             handed_over,
+            approver_status,
+            approver_sent_at,
+            approver_approved_at,
         )
     )
 
@@ -324,17 +350,25 @@ def candidate_list_rows_with_metadata(
     statement: Select,
     page: int,
     limit: int,
-) -> tuple[list[tuple[Candidate, str | None, bool, bool]], int]:
-    """Fetch the page, total, email, resume and handover flags in one query."""
+) -> tuple[list[tuple[Candidate, str | None, bool, bool, str | None, str | None, str | None]], int]:
+    """Fetch the page, total, email, resume, handover and approver flags in one query."""
     result = db.execute(
         build_candidate_list_metadata_query(statement)
         .offset((page - 1) * limit)
         .limit(limit)
     )
-    rows: list[tuple[Candidate, str | None, bool, bool]] = []
+    rows: list[tuple[Candidate, str | None, bool, bool, str | None, str | None, str | None]] = []
     total_count = 0
-    for candidate, row_count, email, has_resume, handed_over in result.all():
-        rows.append((candidate, email, bool(has_resume), bool(handed_over)))
+    for candidate, row_count, email, has_resume, handed_over, approver_status, approver_sent_at, approver_approved_at in result.all():
+        rows.append((
+            candidate,
+            email,
+            bool(has_resume),
+            bool(handed_over),
+            approver_status,
+            approver_sent_at,
+            approver_approved_at,
+        ))
         total_count = int(row_count or 0)
     return rows, total_count
 

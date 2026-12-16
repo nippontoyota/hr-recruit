@@ -406,12 +406,12 @@ def list_candidates(
     query: CandidateListQuery = Depends(get_candidate_list_query),
     include_work_state: bool = Query(default=True),
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     q = build_candidate_list_query(user, query).options(candidate_list_load_options())
     rows_with_metadata, total_count = candidate_list_rows_with_metadata(db, q, query.page, query.limit)
-    rows = [row for row, _, _, _ in rows_with_metadata]
-    with_resume = {row.id for row, _, has_resume, _ in rows_with_metadata if has_resume}
+    rows = [row for row, _, _, _, _, _, _ in rows_with_metadata]
+    with_resume = {row.id for row, _, has_resume, _, _, _, _ in rows_with_metadata if has_resume}
     work_states = build_candidate_work_states(db, rows, resume_ids=with_resume) if include_work_state else {}
 
     data = [
@@ -421,10 +421,13 @@ def list_candidates(
             db=None,
             handed_over=handed_over,
             email_override=email,
+            approver_status_override=approver_status,
+            approver_sent_at_override=approver_sent_at,
+            approver_approved_at_override=approver_approved_at,
         ).model_copy(
             update={"work_state": work_states.get(row.id)}
         )
-        for row, email, has_resume, handed_over in rows_with_metadata
+        for row, email, has_resume, handed_over, approver_status, approver_sent_at, approver_approved_at in rows_with_metadata
     ]
     
     return CandidatePaginatedOut(
@@ -439,9 +442,27 @@ def list_candidates(
 def candidate_queue_counts(
     query: CandidateListQuery = Depends(get_candidate_list_query),
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     """Return system-wide counts for each candidate work queue."""
+    if user.role == UserRole.APPROVER:
+        base_query = query.model_copy(update={"queue": None, "stage": [], "approver_status": []})
+        statement = build_candidate_list_query(user, base_query).order_by(None)
+        status_expr = CandidateProfile.raw_data["approver_review"]["status"].astext
+        row = db.execute(
+            statement.outerjoin(CandidateProfile, CandidateProfile.candidate_id == Candidate.id)
+            .with_only_columns(
+                func.count(Candidate.id),
+                func.count(case((status_expr == "PENDING", 1))),
+                func.count(case((status_expr == "APPROVED", 1))),
+            )
+        ).one()
+        return {
+            "OVERVIEW": int(row[0] or 0),
+            "APPROVAL_PENDING": int(row[1] or 0),
+            "APPROVAL_APPROVED": int(row[2] or 0),
+        }
+
     base_query = query.model_copy(update={"queue": None, "stage": []})
     statement = build_candidate_list_query(user, base_query).order_by(None)
     now_cutoff = datetime.now(UTC) - timedelta(days=4)
@@ -472,7 +493,7 @@ def candidate_queue_counts(
 def candidate_work_states(
     candidate_id: list[UUID] = Query(default=[]),
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     """Return queue metadata separately so the candidate table is fast to first paint."""
     if not candidate_id:
@@ -510,13 +531,14 @@ def create(
 def get_candidate(
     id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)),
 ):
     row = db.scalar(select(Candidate).options(joinedload(Candidate.profile)).where(Candidate.id == id))
     if not row:
         raise HTTPException(status_code=404, detail="Not found.")
     assert_candidate_access(user, row, db)
-    _ensure_head_office_interviews(db, row)
+    if user.role != UserRole.APPROVER:
+        _ensure_head_office_interviews(db, row)
     if expire_pre_form_if_needed(row):
         db.commit()
         db.refresh(row)

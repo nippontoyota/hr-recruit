@@ -6,6 +6,7 @@ from app.models.enums import UserRole
 from app.models.user import User
 from app.core.ho_pipeline import candidate_reached_ho, handed_over_to_ho, is_ho_pipeline_stage
 from app.core.branding import brand_is_river
+from app.services.approval_service import is_sent_for_approval
 
 LOCAL_HR_HANDOVER_LOCKED = (
     "This candidate has been handed over to Head Office. Local HR cannot make changes."
@@ -32,6 +33,14 @@ def assert_candidate_access(user: User, candidate: Candidate, db: Session | None
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden: Candidate has not been handed over to Head Office yet.",
+        )
+
+    if user.role == UserRole.APPROVER:
+        if is_sent_for_approval(candidate, db):
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Candidate has not been sent for approval yet.",
         )
 
 

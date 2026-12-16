@@ -5,6 +5,7 @@ class UserRole(str, enum.Enum):
     ADMIN = "ADMIN"
     HO_HR = "HO_HR"
     LOCAL_HR = "LOCAL_HR"
+    APPROVER = "APPROVER"
 
 
 class PipelineStage(str, enum.Enum):

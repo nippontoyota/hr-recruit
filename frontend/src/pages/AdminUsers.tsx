@@ -244,6 +244,40 @@ export default function AdminUsers() {
           </div>
         )}
 
+        {/* APPROVER / MANAGEMENT SECTION */}
+        {users.filter(u => u.role === 'APPROVER').length > 0 && (
+          <div>
+            <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 ml-1">MANAGEMENT APPROVERS</h2>
+            <div className="flex flex-col border border-border rounded-md bg-surface">
+              {users.filter(u => u.role === 'APPROVER').map(u => (
+                <div key={u.id} onClick={() => openEdit(u)} className="flex items-center justify-between p-3 border-b border-border last:border-0 hover:bg-muted/50 cursor-pointer transition-colors">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold shrink-0 bg-amber-100 text-amber-800">
+                      {u.full_name.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <div className="font-semibold text-foreground text-sm">{u.full_name}</div>
+                      <div className="text-muted-foreground text-xs">{u.email}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="text-right">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border bg-amber-50 text-amber-700 border-amber-200">
+                        APPROVER
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 border-l border-border pl-3">
+                      <button onClick={(e) => { e.stopPropagation(); openDelete(u); }} className="p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger rounded transition-colors" title="Delete User">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* LOCAL HR SECTION */}
         <div>
           <div className="flex flex-col sm:flex-row gap-4 items-end justify-between mb-3">
@@ -373,6 +407,7 @@ export default function AdminUsers() {
               >
                 {formData.role === 'ADMIN' && <option value="ADMIN">System Admin</option>}
                 <option value="HO_HR">Head Office HR</option>
+                <option value="APPROVER">Approver (Management)</option>
                 <option value="LOCAL_HR">Local Branch HR</option>
               </Select>
             </div>

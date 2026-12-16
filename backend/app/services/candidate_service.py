@@ -24,13 +24,14 @@ from app.models.evaluation import Evaluation
 from app.services.workflow import transition_prerequisites
 from app.schemas.candidate import CandidateCreate, CandidateListOut, CandidateOut
 from app.schemas.evaluation import EvaluationOut
+from app.services.approval_service import approver_fields
 from app.services.document_service import process_photo_url
 from app.services import storage
 
 
 SYSTEM_MANAGED_RAW_DATA_KEYS = frozenset(
     {
-        "whatsapp_template", "whatsapp_invite", "bg_verification",
+        "whatsapp_template", "whatsapp_invite", "bg_verification", "approver_review",
         "headOfficeForwardingEmailStatus", "headOfficeForwardingEmailError",
         "headOfficeForwardingEmailSentAt", "headOfficeForwardingEmailSentBy",
         "rejectionEmailStatus", "rejectionEmailError", "rejectionEmailSentAt", "rejectionEmailSentBy",
@@ -176,6 +177,7 @@ def to_candidate_out(
             ) if db is not None else [],
             "salary_data": candidate.salary_data if can_view_salary(viewer) else None,
             "evaluations": [EvaluationOut.model_validate(e) for e in (evaluations or [])],
+            **approver_fields(candidate),
         }
     )
     if out.profile and out.profile.photo_url:
@@ -189,18 +191,33 @@ def to_candidate_out(
     return out
 
 
+_APPROVER_NOT_PRELOADED = object()
+
+
 def to_candidate_list_out(
     candidate: Candidate,
     has_resume: bool,
     db: Session | None = None,
     handed_over: bool | None = None,
     email_override: str | None | object = _EMAIL_NOT_PRELOADED,
+    approver_status_override: str | None | object = _APPROVER_NOT_PRELOADED,
+    approver_sent_at_override: str | None | object = _APPROVER_NOT_PRELOADED,
+    approver_approved_at_override: str | None | object = _APPROVER_NOT_PRELOADED,
 ) -> CandidateListOut:
     expire_pre_form_if_needed(candidate)
     resolved_email = candidate.email if email_override is _EMAIL_NOT_PRELOADED else email_override
     if email_override is _EMAIL_NOT_PRELOADED and not resolved_email and getattr(candidate, "profile", None):
         prof = candidate.profile
         resolved_email = prof.email or (prof.raw_data or {}).get("emailId")
+
+    approver_data = approver_fields(candidate)
+    if approver_status_override is not _APPROVER_NOT_PRELOADED:
+        status_val = str(approver_status_override or "").upper()
+        approver_data["approver_status"] = status_val if status_val in ("PENDING", "APPROVED") else None
+    if approver_sent_at_override is not _APPROVER_NOT_PRELOADED:
+        approver_data["approver_sent_at"] = approver_sent_at_override
+    if approver_approved_at_override is not _APPROVER_NOT_PRELOADED:
+        approver_data["approver_approved_at"] = approver_approved_at_override
 
     return CandidateListOut.model_validate(candidate).model_copy(
         update={
@@ -210,6 +227,9 @@ def to_candidate_list_out(
             "has_resume": has_resume,
             "is_rejoining": False,
             "handed_over_to_ho": handed_over if handed_over is not None else handed_over_to_ho(candidate, db),
+            "approver_status": approver_data["approver_status"],
+            "approver_sent_at": approver_data["approver_sent_at"],
+            "approver_approved_at": approver_data["approver_approved_at"],
         }
     )
 

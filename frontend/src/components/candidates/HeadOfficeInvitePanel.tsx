@@ -6,6 +6,8 @@ import {
   Check,
   CheckCheck,
   Copy,
+  Mail,
+  MessageCircle,
   MoreVertical,
   Paperclip,
   Phone,
@@ -17,7 +19,7 @@ import {
 import { toast } from 'sonner';
 
 import type { Candidate, Evaluation, InterviewMode } from '../../types';
-import { scheduleEvaluation, sendEvaluationWhatsAppInvite } from '../../api/evaluations';
+import { scheduleEvaluation, sendEvaluationEmailInvite, sendEvaluationWhatsAppInvite } from '../../api/evaluations';
 import { updateCandidateStage } from '../../api/candidates';
 import { Button, Input, Select } from '../ui';
 import { WhatsAppSendChoices } from './WhatsAppSendChoices';
@@ -97,6 +99,7 @@ function parseOnlineSchedule(
   const raw = (locationOrLink || '').trim();
   if (!raw) return { platform: '', link: '' };
   if (raw.toLowerCase() === 'telephonic') return { platform: 'TELEPHONIC', link: '' };
+  if (raw.toLowerCase() === 'whatsapp video call') return { platform: 'WHATSAPP_VIDEO', link: '' };
   if (raw.toLowerCase() === 'google meet') return { platform: 'GOOGLE_MEET', link: '' };
   return { platform: 'GOOGLE_MEET', link: raw };
 }
@@ -116,9 +119,11 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
   const [meetingLink, setMeetingLink] = useState(() => initialOnline.link);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
   const [whatsAppOpened, setWhatsAppOpened] = useState(false);
   const [confirmingWhatsApp, setConfirmingWhatsApp] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const isHOUser = user?.role === 'HO_HR';
   const evaluationScheduledTime = evaluation.scheduled_time;
   const evaluationMode = evaluation.interview_mode;
   const evaluationLocation = evaluation.location_or_link;
@@ -143,16 +148,18 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
   const targetLocationOrLink = isOnline
     ? onlinePlatform === 'TELEPHONIC'
       ? 'Telephonic'
-      : onlinePlatform === 'GOOGLE_MEET'
-        ? meetingLink.trim() || 'Google Meet'
-        : ''
+      : onlinePlatform === 'WHATSAPP_VIDEO'
+        ? 'WhatsApp Video Call'
+        : onlinePlatform === 'GOOGLE_MEET'
+          ? meetingLink.trim() || 'Google Meet'
+          : ''
     : location.trim();
-  const isValid = Boolean(
-    candidate.phone &&
+  const isScheduleValid = Boolean(
     scheduledTime &&
     mode &&
     (isOnline ? Boolean(onlinePlatform) : Boolean(location.trim()))
   );
+  const isValid = Boolean(candidate.phone && isScheduleValid);
   const isSaved =
     scheduledTime === localDateTimeValue(evaluationScheduledTime) &&
     mode === (evaluationMode || '') &&
@@ -173,7 +180,9 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
       locationOrLink: isOnline
         ? onlinePlatform === 'TELEPHONIC'
           ? 'Telephonic'
-          : meetingLink.trim() || 'Google Meet'
+          : onlinePlatform === 'WHATSAPP_VIDEO'
+            ? 'WhatsApp Video Call'
+            : meetingLink.trim() || 'Google Meet'
         : location.trim() || 'Location or link not set',
       recruiterName: user?.full_name || 'Head Office HR',
       brand: candidate.brand,
@@ -183,13 +192,13 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
 
   const saveSchedule = async () => {
     const iso = toIso(scheduledTime);
-    if (!candidate.phone) {
-      toast.error('Candidate phone number is missing');
+    if (!candidate.phone && !candidate.email) {
+      toast.error('Candidate phone number or email is required');
       return false;
     }
     if (!iso || !mode || (isOnline ? !onlinePlatform : !location.trim())) {
       toast.error(isOnline
-        ? 'Select date, time, and Google Meet or Telephonic first'
+        ? 'Select date, time, and Google Meet, Telephonic, or WhatsApp Video Call first'
         : 'Set the interview date, time, mode, and Head Office location first');
       return false;
     }
@@ -221,7 +230,11 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
         date: dateLabel,
         time: timeLabel,
         mode: isOnline
-          ? (onlinePlatform === 'TELEPHONIC' ? 'Online (Telephonic)' : 'Online (Google Meet)')
+          ? (onlinePlatform === 'TELEPHONIC'
+              ? 'Online (Telephonic)'
+              : onlinePlatform === 'WHATSAPP_VIDEO'
+                ? 'Online (WhatsApp Video Call)'
+                : 'Online (Google Meet)')
           : modeLabel,
         recruiterName: user?.full_name || 'Head Office HR',
         brand: candidate.brand,
@@ -245,6 +258,23 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
     toast.success('Head Office invitation recorded; candidate moved to Interviews');
     onUpdate({ candidate: true });
     onSent?.();
+  };
+
+  const sendViaEmail = async () => {
+    if (!candidate.email) {
+      toast.error('Candidate email address is missing');
+      return;
+    }
+    if (!isScheduleValid || !isSaved || sendingEmail) return;
+    setSendingEmail(true);
+    try {
+      await sendEvaluationEmailInvite(evaluation.id);
+      await markInvitationSent('Email');
+    } catch (err) {
+      toast.error(extractError(err, 'Failed to send Head Office invitation email'));
+    } finally {
+      setSendingEmail(false);
+    }
   };
 
   const openDirectWhatsApp = () => {
@@ -290,7 +320,7 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
               <Send className="h-4 w-4 text-primary" />
               Head Office interview invitation
             </h3>
-            {isSaved && isValid && (
+            {isSaved && (isValid || (isHOUser && isScheduleValid && Boolean(candidate.email))) && (
               <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                 Ready to send
               </span>
@@ -328,7 +358,7 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
                 <span className="block text-xs font-semibold text-slate-700">
                   Online interview option <span className="text-danger">*</span>
                 </span>
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Online interview option">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Online interview option">
                   <button
                     type="button"
                     disabled={isReadOnly || saving}
@@ -356,6 +386,20 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
                   >
                     <Phone className="h-3.5 w-3.5 shrink-0" />
                     <span>Telephonic</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isReadOnly || saving}
+                    aria-pressed={onlinePlatform === 'WHATSAPP_VIDEO'}
+                    onClick={() => setOnlinePlatform('WHATSAPP_VIDEO')}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                      onlinePlatform === 'WHATSAPP_VIDEO'
+                        ? 'border-teal-500 bg-teal-50 text-teal-800 shadow-2xs ring-1 ring-teal-500/20'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                    }`}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>WhatsApp Video Call</span>
                   </button>
                 </div>
               </div>
@@ -387,9 +431,16 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
                 </div>
               )}
 
+              {onlinePlatform === 'WHATSAPP_VIDEO' && (
+                <div className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs font-medium text-teal-900">
+                  <MessageCircle className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                  <span>WhatsApp Video Call selected — candidate will be asked to keep WhatsApp available with a stable internet connection.</span>
+                </div>
+              )}
+
               {!onlinePlatform && (
                 <p className="text-[11px] font-medium text-amber-700">
-                  Choose Google Meet or Telephonic to continue.
+                  Choose Google Meet, Telephonic, or WhatsApp Video Call to continue.
                 </p>
               )}
             </div>
@@ -427,17 +478,22 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
                   type="button"
                   onClick={() => void saveSchedule()}
                   isLoading={saving}
-                  disabled={!isValid || isSaved}
+                  disabled={!isScheduleValid || isSaved || (!candidate.phone && !candidate.email)}
                   className="h-10 px-5 font-semibold"
                 >
-                  {isSaved && isValid ? 'Schedule saved' : 'Save schedule'}
+                  {isSaved && isScheduleValid ? 'Schedule saved' : 'Save schedule'}
                 </Button>
                 {!candidate.phone && (
                   <p className="text-xs font-medium text-danger" role="alert">
                     Candidate phone number missing.
                   </p>
                 )}
-                {!isSaved && isValid && (
+                {isHOUser && !candidate.email && (
+                  <p className="text-xs font-medium text-amber-700" role="status">
+                    Candidate email missing (add email to send via Email).
+                  </p>
+                )}
+                {!isSaved && isScheduleValid && (
                   <p className="text-xs font-medium text-amber-700" role="status">
                     Save schedule before sending.
                   </p>
@@ -450,13 +506,31 @@ export function HeadOfficeInvitePanel({ candidate, evaluation, onUpdate, onSent,
                     onDoubleTick={() => void sendViaDoubleTick()}
                     onOpenWhatsApp={openDirectWhatsApp}
                     doubleTickLoading={sending || confirmingWhatsApp}
-                    disabled={!isValid || !isSaved}
-                    openWhatsAppDisabled={!candidate.phone}
+                    disabled={!isValid || !isSaved || sendingEmail}
+                    openWhatsAppDisabled={!candidate.phone || sendingEmail}
                   />
+                  {isHOUser && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      isLoading={sendingEmail}
+                      disabled={!isScheduleValid || !isSaved || !candidate.email || sending || confirmingWhatsApp || sendingEmail}
+                      onClick={() => void sendViaEmail()}
+                      title={
+                        candidate.email
+                          ? 'Emails candidate and CCs Head Office & concerned branch HR'
+                          : 'Candidate email address is missing'
+                      }
+                      className="gap-1.5"
+                    >
+                      <Mail className="h-4 w-4" />
+                      Send via Email
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!isValid}
+                    disabled={!isScheduleValid}
                     onClick={() => void copyMessage()}
                     className="gap-1.5"
                   >

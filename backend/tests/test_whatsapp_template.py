@@ -99,6 +99,19 @@ def test_apply_whatsapp_template_persists_online_mode_and_meeting_link():
     assert tpl["onlinePlatform"] == "TELEPHONIC"
     assert "meetingLink" not in tpl
 
+    apply_whatsapp_template(
+        db,
+        candidate,
+        {
+            "mode": "ONLINE",
+            "onlinePlatform": "WHATSAPP_VIDEO",
+            "meetingLink": "",
+        },
+    )
+    tpl = candidate.profile.raw_data["whatsapp_template"]
+    assert tpl["onlinePlatform"] == "WHATSAPP_VIDEO"
+    assert "meetingLink" not in tpl
+
 
 def test_apply_whatsapp_template_sent_records_invite():
     db = MagicMock()

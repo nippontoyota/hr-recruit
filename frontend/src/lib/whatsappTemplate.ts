@@ -1,7 +1,7 @@
 import { formatDate, formatTime } from './dateTime';
 import { getBrandConfig } from './branding';
 
-export type OnlineInterviewChannel = 'GOOGLE_MEET' | 'TELEPHONIC';
+export type OnlineInterviewChannel = 'GOOGLE_MEET' | 'TELEPHONIC' | 'WHATSAPP_VIDEO';
 
 export interface WhatsAppTemplateVars {
   brand?: string | null;
@@ -75,13 +75,23 @@ export function buildWhatsAppMessage(vars: WhatsAppTemplateVars): string {
 
   if (isOnline) {
     const channel: OnlineInterviewChannel =
-      vars.onlinePlatform === 'TELEPHONIC' ? 'TELEPHONIC' : 'GOOGLE_MEET';
+      vars.onlinePlatform === 'TELEPHONIC' || vars.onlinePlatform === 'WHATSAPP_VIDEO'
+        ? vars.onlinePlatform
+        : 'GOOGLE_MEET';
     const isTelephonic = channel === 'TELEPHONIC';
+    const isWhatsAppVideo = channel === 'WHATSAPP_VIDEO';
+    const modeText = isTelephonic
+      ? 'Online (Telephonic)'
+      : isWhatsAppVideo
+        ? 'Online (WhatsApp Video Call)'
+        : 'Online (Google Meet)';
     const meetingInfo = isTelephonic
       ? 'Our HR team will call you on your registered phone number at the scheduled time.'
-      : vars.meetingLink?.trim()
-        ? `Google Meet Link – ${vars.meetingLink.trim()}`
-        : 'Google Meet Link – Joining details will be shared with you shortly.';
+      : isWhatsAppVideo
+        ? 'Our HR team will connect with you on WhatsApp Video Call at the scheduled time.'
+        : vars.meetingLink?.trim()
+          ? `Google Meet Link – ${vars.meetingLink.trim()}`
+          : 'Google Meet Link – Joining details will be shared with you shortly.';
 
     return [
       `Dear ${vars.candidateName},`,
@@ -94,18 +104,24 @@ export function buildWhatsAppMessage(vars: WhatsAppTemplateVars): string {
       vars.formLink,
       '',
       `Interview Time – *${vars.arrivalTime}*`,
-      `Mode – ${isTelephonic ? 'Online (Telephonic)' : 'Online (Google Meet)'}`,
+      `Mode – ${modeText}`,
       meetingInfo,
       ...(isTelephonic
         ? [
             '',
             'Please keep your phone available at the scheduled time.',
           ]
-        : [
-            'Dress Code – Formal Wear with Proper Grooming (Mandatory)',
-            '',
-            'Please ensure a stable internet connection and be ready at the scheduled time.',
-          ]),
+        : isWhatsAppVideo
+          ? [
+              'Dress Code – Formal Wear with Proper Grooming (Mandatory)',
+              '',
+              'Please ensure a stable internet connection and keep your phone available on WhatsApp.',
+            ]
+          : [
+              'Dress Code – Formal Wear with Proper Grooming (Mandatory)',
+              '',
+              'Please ensure a stable internet connection and be ready at the scheduled time.',
+            ]),
       '',
       'Regards',
       vars.recruiterName,
@@ -319,9 +335,13 @@ export function mergeWhatsAppVars(input: {
     touchPoint2: filled(stored.touchPoint2) || filled(local.touchPoint2) || defaults.touchPoint2,
     recruiterName: filled(stored.recruiterName) || filled(local.recruiterName) || defaults.recruiterName,
     mode: (stored.mode === 'ONLINE' || local.mode === 'ONLINE' ? 'ONLINE' : 'IN_PERSON') as 'IN_PERSON' | 'ONLINE',
-    onlinePlatform: (stored.onlinePlatform === 'TELEPHONIC' || (!stored.onlinePlatform && local.onlinePlatform === 'TELEPHONIC')
-      ? 'TELEPHONIC'
-      : 'GOOGLE_MEET') as OnlineInterviewChannel,
+    onlinePlatform: (
+      stored.onlinePlatform === 'TELEPHONIC' || stored.onlinePlatform === 'WHATSAPP_VIDEO'
+        ? stored.onlinePlatform
+        : !stored.onlinePlatform && (local.onlinePlatform === 'TELEPHONIC' || local.onlinePlatform === 'WHATSAPP_VIDEO')
+          ? local.onlinePlatform
+          : 'GOOGLE_MEET'
+    ) as OnlineInterviewChannel,
     meetingLink: filled(stored.meetingLink) || filled(local.meetingLink) || '',
   };
 }
@@ -424,17 +444,23 @@ export function buildHeadOfficeInterviewWhatsAppMessage(input: {
     const isTelephonic =
       input.onlinePlatform === 'TELEPHONIC' ||
       cleanLink.toLowerCase() === 'telephonic';
+    const isWhatsAppVideo =
+      input.onlinePlatform === 'WHATSAPP_VIDEO' ||
+      cleanLink.toLowerCase() === 'whatsapp video call';
     const hasCustomMeetLink = Boolean(
       cleanLink &&
       cleanLink !== 'Location or link not set' &&
       cleanLink.toLowerCase() !== 'google meet' &&
-      cleanLink.toLowerCase() !== 'telephonic'
+      cleanLink.toLowerCase() !== 'telephonic' &&
+      cleanLink.toLowerCase() !== 'whatsapp video call'
     );
     const modeDisplay = isTelephonic
       ? 'Online (Telephonic)'
-      : input.onlinePlatform === 'GOOGLE_MEET' || hasCustomMeetLink || cleanLink.toLowerCase() === 'google meet'
-        ? 'Online (Google Meet)'
-        : input.mode;
+      : isWhatsAppVideo
+        ? 'Online (WhatsApp Video Call)'
+        : input.onlinePlatform === 'GOOGLE_MEET' || hasCustomMeetLink || cleanLink.toLowerCase() === 'google meet'
+          ? 'Online (Google Meet)'
+          : input.mode;
 
     return [
       `Dear ${input.candidateName},`,
@@ -451,20 +477,27 @@ export function buildHeadOfficeInterviewWhatsAppMessage(input: {
             '',
             'Please keep your phone available.',
           ]
-        : hasCustomMeetLink
+        : isWhatsAppVideo
           ? [
-              `Google Meet Link: ${cleanLink}`,
               '',
-              'Please join on time and ensure a stable internet connection.',
+              `Our ${brand.name} Head Office team will connect with you via WhatsApp Video Call on your registered phone number at the scheduled time.`,
+              '',
+              'Please keep your phone available on WhatsApp with a stable internet connection.',
             ]
-          : [
-              '',
-              `More details about the ${input.onlinePlatform === 'GOOGLE_MEET' ? 'Google Meet interview' : 'online meeting'}, including the joining link, will be shared with you shortly.`,
-              '',
-              'Please be ready at the scheduled time.',
-              '',
-              'Please keep your phone available for the joining details.',
-            ]),
+          : hasCustomMeetLink
+            ? [
+                `Google Meet Link: ${cleanLink}`,
+                '',
+                'Please join on time and ensure a stable internet connection.',
+              ]
+            : [
+                '',
+                `More details about the ${input.onlinePlatform === 'GOOGLE_MEET' ? 'Google Meet interview' : 'online meeting'}, including the joining link, will be shared with you shortly.`,
+                '',
+                'Please be ready at the scheduled time.',
+                '',
+                'Please keep your phone available for the joining details.',
+              ]),
       '',
       'Regards',
       input.recruiterName,
