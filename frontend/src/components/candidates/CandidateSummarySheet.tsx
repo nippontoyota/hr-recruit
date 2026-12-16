@@ -450,7 +450,7 @@ export function CandidateSummarySheet({ candidate, evaluations }: CandidateSumma
             <Cell section colSpan={5}>Personal Details</Cell>
             <Cell label>D.O.B</Cell>
             <Cell colSpan={4} className="text-center">{shortDate(dob) || dob}</Cell>
-            <Cell rowSpan={4} colSpan={2} className="text-center align-middle p-0.5 relative">
+            <Cell rowSpan={isFresher ? 3 : 4} colSpan={2} className="text-center align-middle p-0.5 relative">
               <div className="flex items-center justify-center w-full h-full overflow-hidden">
                 {photo ? (
                   <img src={photo} alt="" className="max-w-[22mm] max-h-[22mm] w-auto h-auto object-contain border border-black" />
@@ -512,9 +512,9 @@ export function CandidateSummarySheet({ candidate, evaluations }: CandidateSumma
           </tr>
           <tr>
             <Cell label>Computer Knowledge</Cell>
-            <Cell colSpan={2}>{rawGet(raw, 'computerKnowledge') || computerKnowledge(raw)}</Cell>
+            <Cell colSpan={2} className="whitespace-normal break-words leading-tight">{rawGet(raw, 'computerKnowledge') || computerKnowledge(raw)}</Cell>
             <Cell colSpan={2} className="font-bold">Driving Licence</Cell>
-            <Cell colSpan={3}>{rawGet(raw, 'drivingLicence') || drivingLicence(raw)}</Cell>
+            <Cell colSpan={3} className="whitespace-normal break-words leading-tight">{rawGet(raw, 'drivingLicence') || drivingLicence(raw)}</Cell>
             <Cell label className="text-[8.5px] leading-tight">Spouse Occupation</Cell>
             <Cell>{occupation(rawGet(raw, 'spouseOccupation'), rawGet(raw, 'spouseCompany'))}</Cell>
             <Cell label className="text-[8.5px] leading-tight">Sibling 3</Cell>

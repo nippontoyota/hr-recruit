@@ -127,6 +127,7 @@ function InlineInput({
   return (
     <input
       type={type}
+      autoComplete="off"
       value={value !== null && value !== undefined ? String(value) : ''}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
@@ -550,11 +551,13 @@ export function EditableCandidateSummarySheet({
               <Cell colSpan={form.isFresher ? 9 : 4}>
                 <InlineInput value={form.presDistrict as string} onChange={(v) => update('presDistrict', v)} placeholder="District" />
               </Cell>
+              {!form.isFresher && <Cell colSpan={2}></Cell>}
             </tr>
             <tr>
               <Cell colSpan={form.isFresher ? 9 : 4}>
                 <InlineInput value={form.presPinCode as string} onChange={(v) => update('presPinCode', v)} placeholder="Pin Code" />
               </Cell>
+              {!form.isFresher && <Cell colSpan={2}></Cell>}
             </tr>
 
             {/* Education & Family */}
