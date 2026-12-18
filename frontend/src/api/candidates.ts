@@ -359,9 +359,19 @@ export const completeBackgroundVerification = async (candidateId: string): Promi
   return response.data;
 };
 
-export const sendCandidateForApproval = async (candidateId: string): Promise<Candidate> => {
+export const sendCandidateForApproval = async (
+  candidateId: string,
+  options?: { sendEmail?: boolean; channel?: 'EMAIL' | 'WHATSAPP' },
+): Promise<Candidate> => {
   invalidateCandidateCache(candidateId);
-  const response = await request('POST', `/candidates/${candidateId}/send-for-approval`);
+  const params = new URLSearchParams();
+  if (options?.sendEmail === false) params.set('send_email', 'false');
+  if (options?.channel) params.set('channel', options.channel);
+  const query = params.toString();
+  const response = await request(
+    'POST',
+    `/candidates/${candidateId}/send-for-approval${query ? `?${query}` : ''}`,
+  );
   if (response.data) {
     candidateCache.set(candidateId, { data: response.data, ts: Date.now() });
   }

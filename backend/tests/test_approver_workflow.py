@@ -12,9 +12,10 @@ from app.core.compat import role_for_frontend
 from app.core.database import get_db
 from app.core.deps import get_current_active_user
 from app.main import app
+from app.models.activity_log import ActivityLog
 from app.models.candidate import Candidate
 from app.models.candidate_profile import CandidateProfile
-from app.models.enums import FormStatus, PipelineStage, UserRole
+from app.models.enums import ActivityType, FormStatus, PipelineStage, UserRole
 from app.models.user import User
 from app.schemas.candidate_query import CandidateListQuery
 from app.services.candidate_list_query import build_candidate_list_metadata_query, build_candidate_list_query
@@ -167,6 +168,7 @@ def test_send_for_approval_from_css_or_salary_and_not_before_css():
         app.dependency_overrides.clear()
 
     salary_stage_cand = _candidate(PipelineStage.SALARY_DETAILS)
+    salary_stage_cand.branch_location = "Kalamassery"
     db2 = _FakeSession(salary_stage_cand)
     app.dependency_overrides[get_current_active_user] = lambda: ho_hr
     app.dependency_overrides[get_db] = lambda: db2
@@ -180,6 +182,37 @@ def test_send_for_approval_from_css_or_salary_and_not_before_css():
             assert data["salary_data"] == {"Gross Salary": 32000}
             mock_email.assert_called_once()
             assert mock_email.call_args.kwargs["to_email"] == "jerry@nippontoyota.com"
+            assert mock_email.call_args.kwargs["cc_emails"] == [
+                "recruitment@nippontoyota.com",
+                "hrkly@nippontoyota.com",
+            ]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_approver_approval_sends_to_recruitment_and_ccs_naveen_and_branch():
+    jerry = _user(UserRole.APPROVER, "jerry@nippontoyota.com", "Jerry")
+    cand = _candidate(
+        PipelineStage.CSS,
+        approver_review={"status": "PENDING", "sent_at": datetime.now(timezone.utc).isoformat()},
+    )
+    cand.branch_location = "Kalamassery"
+    db = _FakeSession(cand)
+    app.dependency_overrides[get_current_active_user] = lambda: jerry
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        with patch("app.services.approval_service.send_email") as mock_email:
+            res = client.post(
+                f"/api/v1/candidates/{cand.id}/approver-decision",
+                json={"action": "APPROVE", "interview_notes": "Recommended for hiring."},
+            )
+            assert res.status_code == 200
+            mock_email.assert_called_once()
+            assert mock_email.call_args.kwargs["to_email"] == "recruitment@nippontoyota.com"
+            assert mock_email.call_args.kwargs["cc_emails"] == [
+                "naveen@nippontoyota.com",
+                "hrkly@nippontoyota.com",
+            ]
     finally:
         app.dependency_overrides.clear()
 
@@ -222,5 +255,31 @@ def test_local_hr_and_ho_hr_cannot_call_approver_decision():
             json={"action": "APPROVE", "interview_notes": "x"},
         )
         assert res.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_send_for_approval_via_whatsapp_queues_without_sending_email():
+    ho_hr = _user(UserRole.HO_HR, "recruitment@nippontoyota.com", "Head Office HR")
+    cand = _candidate(PipelineStage.CSS)
+    db = _FakeSession(cand)
+    app.dependency_overrides[get_current_active_user] = lambda: ho_hr
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        with patch("app.services.approval_service.send_email") as mock_email:
+            res = client.post(
+                f"/api/v1/candidates/{cand.id}/send-for-approval?send_email=false&channel=WHATSAPP"
+            )
+            assert res.status_code == 200
+            data = res.json()
+            assert data["approver_status"] == "PENDING"
+            assert data["current_stage"] == "CSS"
+            mock_email.assert_not_called()
+            wa_logs = [
+                obj for obj in db.added
+                if isinstance(obj, ActivityLog) and obj.activity_type == ActivityType.WHATSAPP
+            ]
+            assert len(wa_logs) == 1
+            assert wa_logs[0].title == "Sent for Jerry's Approval (WhatsApp)"
     finally:
         app.dependency_overrides.clear()

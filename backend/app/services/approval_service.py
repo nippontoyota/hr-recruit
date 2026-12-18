@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.branding import brand_label
 from app.core.config import settings
+from app.core.offer_cc import approver_decision_cc_emails, approver_send_cc_emails
 from app.models.activity_log import ActivityLog
 from app.models.candidate import Candidate
 from app.models.candidate_profile import CandidateProfile
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 APPROVER_FALLBACK_EMAIL = "jerry@nippontoyota.com"
 HO_HR_FALLBACK_EMAIL = "recruitment@nippontoyota.com"
+NAVEEN_FALLBACK_EMAIL = "naveen@nippontoyota.com"
 APPROVER_VISIBLE_STATUSES = ("PENDING", "APPROVED")
 
 APPROVER_ELIGIBLE_STAGES = frozenset(
@@ -130,6 +132,11 @@ def _resolve_ho_hr_email(db: Session) -> str:
     return HO_HR_FALLBACK_EMAIL
 
 
+def _resolve_naveen_email() -> str:
+    configured = (getattr(settings, "naveen_email", "") or "").strip()
+    return configured or NAVEEN_FALLBACK_EMAIL
+
+
 def _candidate_portal_link(candidate: Candidate) -> str:
     return f"{settings.public_app_url.rstrip('/')}/candidates/{candidate.id}"
 
@@ -140,6 +147,7 @@ def _send_notification_email(
     candidate: Candidate,
     sender: User,
     to_email: str,
+    cc_emails: list[str] | None = None,
     subject: str,
     body_html: str,
     preview: str,
@@ -151,6 +159,7 @@ def _send_notification_email(
             to_email=to_email,
             subject=subject,
             body_html=body_html,
+            cc_emails=cc_emails or None,
             from_name=f"{brand_label(getattr(candidate, 'brand', None))} Recruitment Portal",
         )
     except EmailSendError as exc:
@@ -158,6 +167,7 @@ def _send_notification_email(
         error = str(exc)
         logger.warning("Approver workflow email failed for %s: %s", candidate.id, error)
 
+    cc_note = f" (CC: {', '.join(cc_emails)})" if cc_emails else ""
     db.add(
         Communication(
             candidate_id=candidate.id,
@@ -165,7 +175,7 @@ def _send_notification_email(
             direction=CommunicationDirection.OUTGOING,
             status=status,
             subject=subject,
-            content_preview=f"To: {to_email} — {preview}"[:255],
+            content_preview=f"To: {to_email}{cc_note} — {preview}"[:255],
             created_by=sender.id,
         )
     )
@@ -179,7 +189,14 @@ def _ensure_profile(db: Session, candidate: Candidate) -> CandidateProfile:
     return candidate.profile
 
 
-def send_candidate_for_approval(db: Session, candidate: Candidate, user: User) -> Candidate:
+def send_candidate_for_approval(
+    db: Session,
+    candidate: Candidate,
+    user: User,
+    *,
+    send_email_notification: bool = True,
+    via_whatsapp: bool = False,
+) -> Candidate:
     review = get_approver_review(candidate)
     current_status = str(review.get("status") or "").upper()
 
@@ -197,6 +214,13 @@ def send_candidate_for_approval(db: Session, candidate: Candidate, user: User) -
 
     now = datetime.now(UTC).isoformat()
     to_email = _resolve_approver_email(db)
+    ho_email = _resolve_ho_hr_email(db)
+    cc_emails = approver_send_cc_emails(
+        db,
+        candidate,
+        ho_email=ho_email,
+        exclude_email=to_email,
+    )
     portal_link = _candidate_portal_link(candidate)
     branch = candidate.branch_location or "Not specified"
     department = candidate.department or "Not specified"
@@ -225,38 +249,48 @@ def send_candidate_for_approval(db: Session, candidate: Candidate, user: User) -
     </html>
     """
     preview = f"Candidate {candidate.full_name} ({position}) sent for Jerry's approval."
-    email_status, email_error = _send_notification_email(
-        db,
-        candidate=candidate,
-        sender=user,
-        to_email=to_email,
-        subject=subject,
-        body_html=body_html,
-        preview=preview,
-    )
+    email_status: str | None = None
+    email_error: str | None = None
+    if send_email_notification:
+        email_status, email_error = _send_notification_email(
+            db,
+            candidate=candidate,
+            sender=user,
+            to_email=to_email,
+            cc_emails=cc_emails,
+            subject=subject,
+            body_html=body_html,
+            preview=preview,
+        )
 
     profile = _ensure_profile(db, candidate)
     raw_data = dict(profile.raw_data or {})
-    review.update(
-        {
-            "status": "PENDING",
-            "sent_at": review.get("sent_at") or now,
-            "last_reminded_at": now,
-            "sent_by_user_id": str(user.id),
-            "sent_by_name": user.full_name,
-            "notifyEmailStatus": email_status,
-            "notifyEmailError": email_error,
-        }
-    )
+    review_update: dict[str, Any] = {
+        "status": "PENDING",
+        "sent_at": review.get("sent_at") or now,
+        "last_reminded_at": now,
+        "sent_by_user_id": str(user.id),
+        "sent_by_name": user.full_name,
+    }
+    if send_email_notification:
+        review_update["notifyEmailStatus"] = email_status
+        review_update["notifyEmailError"] = email_error
+    if via_whatsapp:
+        review_update["whatsappSentAt"] = now
+    review.update(review_update)
     raw_data["approver_review"] = review
     profile.raw_data = raw_data
 
     db.add(
         ActivityLog(
             candidate_id=candidate.id,
-            activity_type=ActivityType.SYSTEM,
-            title="Sent for Jerry's Approval",
-            description=f"Sent to {to_email} for optional final review by {user.full_name}.",
+            activity_type=ActivityType.WHATSAPP if via_whatsapp else ActivityType.SYSTEM,
+            title="Sent for Jerry's Approval (WhatsApp)" if via_whatsapp else "Sent for Jerry's Approval",
+            description=(
+                f"WhatsApp approval intimation opened for Jerry by {user.full_name}."
+                if via_whatsapp
+                else f"Sent to {to_email} for optional final review by {user.full_name}."
+            ),
             created_by_user_id=user.id,
         )
     )
@@ -292,6 +326,12 @@ def submit_approver_decision(
         review["approved_by_name"] = user.full_name
 
         ho_email = _resolve_ho_hr_email(db)
+        cc_emails = approver_decision_cc_emails(
+            db,
+            candidate,
+            naveen_email=_resolve_naveen_email(),
+            exclude_email=ho_email,
+        )
         portal_link = _candidate_portal_link(candidate)
         position = candidate.position_applied_for or "Not specified"
         branch = candidate.branch_location or "Not specified"
@@ -326,6 +366,7 @@ def submit_approver_decision(
             candidate=candidate,
             sender=user,
             to_email=ho_email,
+            cc_emails=cc_emails,
             subject=subject,
             body_html=body_html,
             preview=preview,

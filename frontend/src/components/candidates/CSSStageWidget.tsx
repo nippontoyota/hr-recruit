@@ -1,12 +1,13 @@
 import { useState, useRef } from 'react';
-import { Printer, Pencil } from 'lucide-react';
+import { Printer, Pencil, UserCheck } from 'lucide-react';
 import { usePrint } from '../../hooks/usePrint';
-import { Button } from '../ui';
+import { Button, Modal } from '../ui';
 import type { Candidate, Evaluation } from '../../types';
 import { HoReviewPacket } from './HoReviewPacket';
 import { EditableCandidateSummarySheet } from './EditableCandidateSummarySheet';
 import { EditableApplicationFormDocument } from './EditableApplicationFormDocument';
-import { updateCandidateRawData, uploadCandidatePhoto, uploadCandidateResume } from '../../api/candidates';
+import { updateCandidateRawData, updateCandidateStage, uploadCandidatePhoto, uploadCandidateResume } from '../../api/candidates';
+import { useAuth } from '../../auth';
 import { extractError } from '../../lib/utils';
 import { toast } from 'sonner';
 
@@ -18,10 +19,19 @@ interface CSSStageWidgetProps {
 }
 
 export function CSSStageWidget({ candidate, evaluations, onUpdate, isReadOnly = false }: CSSStageWidgetProps) {
+  const { user } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isEditingApp, setIsEditingApp] = useState(false);
   const [isSavingApp, setIsSavingApp] = useState(false);
+  const [showJoinedModal, setShowJoinedModal] = useState(false);
+  const [isMarkingJoined, setIsMarkingJoined] = useState(false);
+
+  const canMarkJoined =
+    user?.role === 'HO_HR' &&
+    !isReadOnly &&
+    candidate.current_stage !== 'HIRED' &&
+    candidate.current_stage !== 'REJECTED';
 
   const printRef = useRef<HTMLDivElement>(null);
   const handlePrint = usePrint({
@@ -76,11 +86,33 @@ export function CSSStageWidget({ candidate, evaluations, onUpdate, isReadOnly = 
     }
   };
 
+  const handleConfirmJoined = async () => {
+    setIsMarkingJoined(true);
+    try {
+      const updatedCandidate = await updateCandidateStage(
+        candidate.id,
+        'HIRED',
+        'Candidate onboarded under Apprenticeship / Internship (marked Joined from CSS).',
+        {
+          onboardingType: 'APPRENTICESHIP_INTERNSHIP',
+          joinedViaCss: true,
+        },
+      );
+      toast.success('Candidate marked as Joined (Apprenticeship / Internship).');
+      setShowJoinedModal(false);
+      onUpdate(updatedCandidate);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to mark candidate as Joined'));
+    } finally {
+      setIsMarkingJoined(false);
+    }
+  };
+
   return (
     <div className="space-y-6 mt-2">
       {/* Top Action Bar */}
       {!isEditing && !isEditingApp && (
-        <div className="flex justify-center items-center gap-3 mb-4 no-print">
+        <div className="flex flex-wrap justify-center items-center gap-3 mb-4 no-print">
           <Button 
             variant="outline" 
             onClick={() => handlePrint()} 
@@ -107,6 +139,17 @@ export function CSSStageWidget({ candidate, evaluations, onUpdate, isReadOnly = 
                 <Pencil className="w-4 h-4" /> Edit Summary Sheet
               </Button>
             </>
+          )}
+
+          {canMarkJoined && (
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => setShowJoinedModal(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-700 font-bold text-sm rounded-sm shadow-xs transition-all duration-200 cursor-pointer"
+            >
+              <UserCheck className="w-4 h-4" /> Joined
+            </Button>
           )}
         </div>
       )}
@@ -144,6 +187,41 @@ export function CSSStageWidget({ candidate, evaluations, onUpdate, isReadOnly = 
           </div>
         </div>
       )}
+
+      <Modal
+        isOpen={showJoinedModal}
+        onClose={() => !isMarkingJoined && setShowJoinedModal(false)}
+        title="Confirm Onboarding"
+        size="sm"
+      >
+        <div className="p-6 space-y-4">
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-3.5 text-sm text-indigo-950 font-medium">
+            Are you sure this candidate is onboarding under <strong>Apprenticeship / Internship</strong>?
+          </div>
+          <p className="text-xs text-text-secondary">
+            Confirming will mark <strong>{candidate.full_name}</strong> as <strong>Hired / Joined</strong> directly without going through Salary Sheet or Offer Letter.
+          </p>
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-border">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setShowJoinedModal(false)}
+              disabled={isMarkingJoined}
+            >
+              No
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void handleConfirmJoined()}
+              isLoading={isMarkingJoined}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              Yes
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -1,11 +1,17 @@
 import { useState } from 'react';
-import { CheckCircle2, Clock, RefreshCw, Send, MessageSquareText } from 'lucide-react';
+import { CheckCircle2, Clock, RefreshCw, Send, MessageSquareText, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Candidate } from '../../types';
 import { sendCandidateForApproval } from '../../api/candidates';
 import { Button } from '../ui';
 import { extractError, cn } from '../../lib/utils';
 import { formatDateDmy } from '../../lib/dateTime';
+import { formatBranchName } from '../../lib/branding';
+import {
+  JERRY_WHATSAPP_PHONE,
+  buildApproverWhatsAppMessage,
+  openWhatsAppChat,
+} from '../../lib/whatsappTemplate';
 
 interface ApproverStatusCardProps {
   candidate: Candidate;
@@ -23,6 +29,7 @@ const APPROVAL_ELIGIBLE_STAGES = new Set([
 
 export function ApproverStatusCard({ candidate, onUpdate, isReadOnly = false }: ApproverStatusCardProps) {
   const [sending, setSending] = useState(false);
+  const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
 
   const status = candidate.approver_status ?? null;
   const reviewMeta = (candidate.profile?.raw_data?.approver_review ?? {}) as Record<string, unknown>;
@@ -47,6 +54,35 @@ export function ApproverStatusCard({ candidate, onUpdate, isReadOnly = false }: 
       toast.error(extractError(err, 'Failed to send for approval'));
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleSendWhatsApp = async () => {
+    const message = buildApproverWhatsAppMessage({
+      candidateName: candidate.full_name,
+      candidateCode: candidate.candidate_id,
+      position: candidate.position_applied_for,
+      department: candidate.department,
+      branch: formatBranchName(candidate.branch_location) || candidate.branch_location,
+      link: `${window.location.origin}/candidates/${candidate.id}`,
+    });
+    const opened = openWhatsAppChat(JERRY_WHATSAPP_PHONE, message);
+    if (!opened) {
+      toast.warning('Pop-up blocked — please allow pop-ups to open WhatsApp.');
+    }
+
+    setSendingWhatsApp(true);
+    try {
+      const updated = await sendCandidateForApproval(candidate.id, {
+        sendEmail: false,
+        channel: 'WHATSAPP',
+      });
+      toast.success("WhatsApp opened & candidate queued for Jerry's approval.");
+      onUpdate(updated);
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to queue candidate for Jerry'));
+    } finally {
+      setSendingWhatsApp(false);
     }
   };
 
@@ -108,13 +144,14 @@ export function ApproverStatusCard({ candidate, onUpdate, isReadOnly = false }: 
         </div>
 
         {!isReadOnly && status !== 'APPROVED' && (
-          <div className="shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
               type="button"
               size="sm"
               variant={status === 'PENDING' ? 'secondary' : 'primary'}
               onClick={handleSend}
               isLoading={sending}
+              disabled={sending || sendingWhatsApp}
               className={cn(
                 'gap-1.5 text-xs font-semibold',
                 status === 'PENDING' && 'border-amber-300 bg-white text-amber-900 hover:bg-amber-100/70',
@@ -131,6 +168,18 @@ export function ApproverStatusCard({ candidate, onUpdate, isReadOnly = false }: 
                   Send for Jerry&apos;s Approval
                 </>
               )}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={handleSendWhatsApp}
+              isLoading={sendingWhatsApp}
+              disabled={sending || sendingWhatsApp}
+              className="gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              Send via WhatsApp
             </Button>
           </div>
         )}

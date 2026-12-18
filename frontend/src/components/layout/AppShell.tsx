@@ -78,13 +78,17 @@ export const AppShell = () => {
             {/* Navbar removed for Admin as requested */}
 
             {/* Profile & Actions */}
-            <div className="flex items-center justify-end gap-3 w-1/4">
+            <div className="flex items-center justify-end gap-3 shrink-0">
               {role === 'LOCAL_HR' && user?.branch_location ? (
-                <span className={`px-3 py-1.5 border rounded shadow-md text-[11px] font-accent font-black uppercase tracking-widest hidden sm:inline-block ${getBranchColor(user.branch_location)}`}>
+                <span className={`px-3 py-1.5 border rounded shadow-md text-[11px] font-accent font-black uppercase tracking-widest hidden sm:inline-block whitespace-nowrap ${getBranchColor(user.branch_location)}`}>
                   {formatBranchName(user.branch_location)}
                 </span>
+              ) : role === 'APPROVER' ? (
+                <span className="px-3 py-1.5 bg-indigo-500 text-white border border-indigo-600 shadow-md rounded text-[11px] font-accent font-black uppercase tracking-widest hidden sm:inline-block whitespace-nowrap">
+                  JERRY JACOB MATHEW
+                </span>
               ) : role && (
-                <span className="px-3 py-1.5 bg-indigo-500 text-white border border-indigo-600 shadow-md rounded text-[11px] font-accent font-black uppercase tracking-widest hidden sm:inline-block">
+                <span className="px-3 py-1.5 bg-indigo-500 text-white border border-indigo-600 shadow-md rounded text-[11px] font-accent font-black uppercase tracking-widest hidden sm:inline-block whitespace-nowrap">
                   {role.replace(/_/g, ' ')}
                 </span>
               )}

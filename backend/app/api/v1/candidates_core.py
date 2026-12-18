@@ -675,7 +675,7 @@ def update_profile_raw_data(
 async def delete_candidate_endpoint(
     id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.LOCAL_HR)),
 ):
     await delete_candidates(db, [id], user)
     return Response(status_code=204)
@@ -719,6 +719,6 @@ class BulkDeleteRequest(BaseModel):
 async def bulk_delete_candidates_endpoint(
     request: BulkDeleteRequest,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR)),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.LOCAL_HR)),
 ):
     return await bulk_delete_candidates(db, request.candidate_ids, user)

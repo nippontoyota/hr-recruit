@@ -370,6 +370,39 @@ export function openWhatsAppChat(phone: string, message: string): Window | null 
   return window.open(`https://wa.me/${to}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
 }
 
+export const JERRY_WHATSAPP_PHONE = '9895874690';
+
+export function buildApproverWhatsAppMessage(input: {
+  candidateName: string;
+  candidateCode?: string | null;
+  position?: string | null;
+  department?: string | null;
+  branch?: string | null;
+  link: string;
+}): string {
+  const details = [
+    `Candidate: ${input.candidateName}${input.candidateCode ? ` (${input.candidateCode})` : ''}`,
+    input.position ? `Position: ${input.position}` : '',
+    input.department ? `Department: ${input.department}` : '',
+    input.branch ? `Branch: ${input.branch}` : '',
+  ].filter(Boolean);
+
+  return [
+    'Dear Sir,',
+    '',
+    'A candidate dossier is ready for your review and approval on the Nippon Recruitment Portal:',
+    '',
+    ...details,
+    '',
+    `Open Dossier: ${input.link}`,
+    '',
+    'Please review the Application Form, Resume, Technical Test results, and CSS, add your interview notes, and click Approve Candidate.',
+    '',
+    'Regards,',
+    'Head Office HR',
+  ].join('\n');
+}
+
 export function buildInterviewerWhatsAppMessage(input: {
   brand?: string | null;
   interviewerName: string;

@@ -87,3 +87,43 @@ def test_delete_candidates_does_not_commit_when_storage_cleanup_fails():
             asyncio.run(delete_candidates(db, [candidate_id], user))
 
     db.commit.assert_not_called()
+
+
+def test_ho_hr_and_approver_cannot_delete_candidates():
+    from fastapi.testclient import TestClient
+    from app.core.deps import get_current_active_user
+    from app.main import app
+
+    client = TestClient(app)
+    for role in (UserRole.HO_HR, UserRole.APPROVER):
+        mock_user = SimpleNamespace(id=uuid4(), role=role, is_active=True)
+        app.dependency_overrides[get_current_active_user] = lambda u=mock_user: u
+        try:
+            res_single = client.delete(f"/api/v1/candidates/{uuid4()}")
+            assert res_single.status_code == 403, role
+
+            res_bulk = client.post("/api/v1/candidates/bulk-delete", json={"candidate_ids": [str(uuid4())]})
+            assert res_bulk.status_code == 403, role
+        finally:
+            app.dependency_overrides.clear()
+
+
+def test_admin_can_delete_candidates_via_endpoint():
+    from fastapi.testclient import TestClient
+    from app.core.database import get_db
+    from app.core.deps import get_current_active_user
+    from app.main import app
+
+    client = TestClient(app)
+    cid = uuid4()
+    admin_user = SimpleNamespace(id=uuid4(), role=UserRole.ADMIN, is_active=True)
+    app.dependency_overrides[get_current_active_user] = lambda: admin_user
+    app.dependency_overrides[get_db] = lambda: MagicMock()
+    try:
+        with patch("app.api.v1.candidates_core.delete_candidates") as mock_delete:
+            mock_delete.return_value = {"status": "success", "deleted_count": 1, "success_count": 1, "failed_ids": []}
+            res = client.delete(f"/api/v1/candidates/{cid}")
+            assert res.status_code == 204
+            mock_delete.assert_called_once()
+    finally:
+        app.dependency_overrides.clear()

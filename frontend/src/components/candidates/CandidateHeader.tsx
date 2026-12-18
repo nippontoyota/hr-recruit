@@ -172,6 +172,11 @@ export function CandidateHeader({
                   Duplicate
                 </span>
               )}
+              {candidate.profile?.raw_data?.onboardingType === 'APPRENTICESHIP_INTERNSHIP' && (
+                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200">
+                  Apprenticeship / Internship
+                </span>
+              )}
             </div>
 
             <div className="mt-1 flex items-center gap-2 min-w-0">

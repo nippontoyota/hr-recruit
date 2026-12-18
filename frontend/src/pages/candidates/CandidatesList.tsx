@@ -164,7 +164,7 @@ export default function CandidatesList() {
   const canRegister = user?.role === 'LOCAL_HR';
   // const canExport = user?.role === 'HO_HR' || user?.role === 'ADMIN';
   const canUploadSalary = isHoHr;
-  const canDelete = ['ADMIN', 'HO_HR', 'LOCAL_HR'].includes(user?.role as string);
+  const canDelete = ['ADMIN', 'LOCAL_HR'].includes(user?.role as string);
   const isLocalHrLocked = (c: Candidate) =>
     user?.role === 'LOCAL_HR' && (HO_POST_SEND_STAGES.includes(c.current_stage) || !!c.handed_over_to_ho);
 

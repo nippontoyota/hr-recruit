@@ -146,3 +146,37 @@ def reject_hold_cc_emails(db: Session, candidate: Candidate) -> list[str]:
     """Internal recipients CC'd on rejection / on-hold notifications sent to a candidate."""
     branch_emails = _resolve_all_branch_hr_emails(db, candidate)
     return _dedupe_emails(_REJECT_HOLD_CC, tuple(branch_emails))
+
+
+def approver_send_cc_emails(
+    db: Session,
+    candidate: Candidate,
+    *,
+    ho_email: str,
+    exclude_email: str | None = None,
+) -> list[str]:
+    """Recruitment (HO HR) + concerned branch HR CC'd when sending to Jerry."""
+    branch_emails = _resolve_all_branch_hr_emails(db, candidate)
+    excluded = (exclude_email or "").strip().casefold()
+    return [
+        email
+        for email in _dedupe_emails((ho_email,), tuple(branch_emails))
+        if email.casefold() != excluded
+    ]
+
+
+def approver_decision_cc_emails(
+    db: Session,
+    candidate: Candidate,
+    *,
+    naveen_email: str,
+    exclude_email: str | None = None,
+) -> list[str]:
+    """Naveen + concerned branch HR CC'd when Jerry approves and notifies HO HR."""
+    branch_emails = _resolve_all_branch_hr_emails(db, candidate)
+    excluded = (exclude_email or "").strip().casefold()
+    return [
+        email
+        for email in _dedupe_emails((naveen_email,), tuple(branch_emails))
+        if email.casefold() != excluded
+    ]

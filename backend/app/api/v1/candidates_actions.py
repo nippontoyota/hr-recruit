@@ -221,10 +221,11 @@ def transition_stage(
     previous_stage = row.current_stage
     if body.raw_data is not None:
         if not row.profile:
-            row.profile = CandidateProfile(candidate_id=row.id, raw_data=body.raw_data)
+            row.profile = CandidateProfile(candidate_id=row.id, raw_data=dict(body.raw_data))
             db.add(row.profile)
         else:
-            row.profile.raw_data = body.raw_data
+            existing_raw = dict(row.profile.raw_data or {})
+            row.profile.raw_data = {**existing_raw, **body.raw_data}
     updated = transition(
         db=db,
         candidate=row,
@@ -1903,6 +1904,8 @@ def resend_on_hold_email(
 @router.post("/{id}/send-for-approval", response_model=CandidateOut)
 def send_for_approver_review(
     id: UUID,
+    send_email: bool = Query(default=True),
+    channel: str | None = Query(default=None),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR)),
 ):
@@ -1911,7 +1914,13 @@ def send_for_approver_review(
     if not row:
         raise HTTPException(status_code=404, detail="Not found.")
     assert_candidate_access(user, row, db)
-    send_candidate_for_approval(db, row, user)
+    send_candidate_for_approval(
+        db,
+        row,
+        user,
+        send_email_notification=send_email,
+        via_whatsapp=(channel or "").strip().upper() == "WHATSAPP",
+    )
     db.commit()
     db.refresh(row)
     return to_candidate_out(row, id in resume_candidate_ids(db, [id]), db, viewer=user)

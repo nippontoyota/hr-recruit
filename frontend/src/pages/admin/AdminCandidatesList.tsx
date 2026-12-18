@@ -3,12 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useCandidatesList } from '../../hooks/api/useCandidates';
 import { getAdminDashboardStats, type AdminDashboardStats } from '../../api/admin';
-import { LoadingSpinner, Badge } from '../../components/ui';
-import { Search, ChevronLeft, Building2, MapPin, Calendar, ExternalLink } from 'lucide-react';
+import { deleteCandidate } from '../../api/candidates';
+import { LoadingSpinner, Badge, Button, Modal } from '../../components/ui';
+import { Search, Building2, MapPin, Calendar, ExternalLink, Trash2 } from 'lucide-react';
 import { getStagePillClass, stageLabel } from '../../lib/stages';
-import { ALL_PIPELINE_STAGES } from '../../types';
+import { ALL_PIPELINE_STAGES, type Candidate, type PipelineStage } from '../../types';
 import { formatDate as formatRecruitmentDate } from '../../lib/dateTime';
 import { formatBranchName } from '../../lib/branding';
+import { extractError } from '../../lib/utils';
+import { toast } from 'sonner';
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return '—';
@@ -29,15 +32,34 @@ export default function AdminCandidatesList() {
     stageFilter,
     setStageFilter,
     limit,
+    refetch: fetchCandidatesList,
   } = useCandidatesList(1, 50);
 
   const [localSearch, setLocalSearch] = useState(searchQuery);
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
+  const [candidateToDelete, setCandidateToDelete] = useState<Candidate | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Fetch stats once to populate the tabs with live counts
   useEffect(() => {
     getAdminDashboardStats().then(setStats).catch(console.error);
   }, []);
+
+  const handleDeleteCandidate = async () => {
+    if (!candidateToDelete) return;
+    setIsDeleting(true);
+    try {
+      await deleteCandidate(candidateToDelete.id);
+      setCandidateToDelete(null);
+      await fetchCandidatesList();
+      getAdminDashboardStats().then(setStats).catch(console.error);
+      toast.success('Candidate deleted successfully');
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to delete candidate.'));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +70,7 @@ export default function AdminCandidatesList() {
   const totalPages = Math.ceil(totalCount / limit) || 1;
 
   // Render a single tab
-  const renderTab = (stageKey: string | null, label: string, count: number | null) => {
+  const renderTab = (stageKey: PipelineStage | '', label: string, count: number | null) => {
     const isActive = stageFilter === stageKey;
     return (
       <button
@@ -92,7 +114,7 @@ export default function AdminCandidatesList() {
       <div className="flex items-end justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-gray-900">Active Pipeline</h1>
-          <p className="text-sm text-gray-500 mt-1 font-medium">Global, read-only view of all candidates across all branches.</p>
+          <p className="text-sm text-gray-500 mt-1 font-medium">Global overview of candidates at Head Office stages with administrative controls.</p>
         </div>
       </div>
 
@@ -121,11 +143,11 @@ export default function AdminCandidatesList() {
 
         {/* Toolbar Bottom: Stage Tabs (Scrollable) */}
         <div className="flex overflow-x-auto p-2 bg-gray-50/30 custom-scrollbar gap-2 border-b border-gray-100">
-          {renderTab(null, "All", stats?.total_candidates)}
+          {renderTab('', "All", stats?.total_candidates ?? null)}
           
           {ALL_PIPELINE_STAGES.map(stage => {
             const count = stats?.stage_breakdown[stage] || 0;
-            return renderTab(stage, stageLabel(stage), count);
+            return renderTab(stage as PipelineStage, stageLabel(stage), count);
           })}
         </div>
 
@@ -186,12 +208,26 @@ export default function AdminCandidatesList() {
                       {formatDate(candidate.created_at)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <button 
-                        onClick={() => navigate(`/candidates/${candidate.id}`)}
-                        className="text-orange-600 bg-orange-50 hover:bg-orange-600 hover:text-white px-4 py-2 rounded-xl transition-all inline-flex items-center gap-2 font-bold opacity-0 group-hover:opacity-100 focus:opacity-100"
-                      >
-                        View <ExternalLink size={16} />
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/candidates/${candidate.id}`)}
+                          className="text-orange-600 bg-orange-50 hover:bg-orange-600 hover:text-white px-4 py-2 rounded-xl transition-all inline-flex items-center gap-2 font-bold opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                        >
+                          View <ExternalLink size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCandidateToDelete(candidate);
+                          }}
+                          title="Delete Candidate"
+                          className="text-red-600 bg-red-50 hover:bg-red-600 hover:text-white p-2 rounded-xl transition-all inline-flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -251,6 +287,26 @@ export default function AdminCandidatesList() {
         )}
       </div>
 
+      <Modal
+        isOpen={!!candidateToDelete}
+        onClose={() => setCandidateToDelete(null)}
+        title="Delete Candidate"
+        size="sm"
+      >
+        <div className="p-6 space-y-4">
+          <p className="text-sm text-text-secondary">
+            This permanently deletes <strong>{candidateToDelete?.full_name}</strong>, their resume, activity history, and stage history across the portal. This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-3 pt-4 border-t border-border/40">
+            <Button variant="ghost" onClick={() => setCandidateToDelete(null)} disabled={isDeleting}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleDeleteCandidate} isLoading={isDeleting}>
+              Delete Candidate
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -907,8 +907,8 @@ export default function CandidateProfile() {
           </div>
         )}
 
-        {/* ── OPTIONAL MANAGEMENT APPROVAL ADD-ON (CSS ONWARDS) ── */}
-        {(isHO || isAdmin) && ['CSS', 'SALARY_DETAILS', 'FINAL_APPROVAL', 'OFFER_RESPONSE', 'HIRED'].includes(stageToView) && (
+        {/* ── OPTIONAL MANAGEMENT APPROVAL ADD-ON (CSS PAGE ONLY) ── */}
+        {(isHO || isAdmin) && stageToView === 'CSS' && (
           <ApproverStatusCard
             candidate={candidate}
             onUpdate={handleUpdate}
@@ -1203,6 +1203,11 @@ export default function CandidateProfile() {
                   <Trophy className="w-8 h-8 text-white" />
                 </div>
                 <h3 className="text-xl font-bold text-success">Candidate Hired!</h3>
+                {candidate.profile?.raw_data?.onboardingType === 'APPRENTICESHIP_INTERNSHIP' && (
+                  <span className="mt-2 inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+                    Apprenticeship / Internship Onboarding
+                  </span>
+                )}
                 <p className="text-success/80 mt-2 max-w-md mx-auto font-medium">
                   Congratulations! The recruitment pipeline is complete and the candidate has been successfully hired.
                 </p>

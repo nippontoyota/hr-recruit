@@ -32,6 +32,7 @@ from app.services import storage
 SYSTEM_MANAGED_RAW_DATA_KEYS = frozenset(
     {
         "whatsapp_template", "whatsapp_invite", "bg_verification", "approver_review",
+        "onboardingType", "joinedViaCss",
         "headOfficeForwardingEmailStatus", "headOfficeForwardingEmailError",
         "headOfficeForwardingEmailSentAt", "headOfficeForwardingEmailSentBy",
         "rejectionEmailStatus", "rejectionEmailError", "rejectionEmailSentAt", "rejectionEmailSentBy",
