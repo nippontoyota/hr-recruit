@@ -23,7 +23,6 @@ from app.models.enums import (
     CommunicationDirection,
     CommunicationStatus,
     CommunicationType,
-    PipelineStage,
     UserRole,
 )
 from app.models.user import User
@@ -35,16 +34,6 @@ APPROVER_FALLBACK_EMAIL = "jerry@nippontoyota.com"
 HO_HR_FALLBACK_EMAIL = "recruitment@nippontoyota.com"
 NAVEEN_FALLBACK_EMAIL = "naveen@nippontoyota.com"
 APPROVER_VISIBLE_STATUSES = ("PENDING", "APPROVED")
-
-APPROVER_ELIGIBLE_STAGES = frozenset(
-    {
-        PipelineStage.CSS,
-        PipelineStage.SALARY_DETAILS,
-        PipelineStage.FINAL_APPROVAL,
-        PipelineStage.OFFER_RESPONSE,
-        PipelineStage.HIRED,
-    }
-)
 
 
 def _raw_data(candidate: Candidate) -> dict[str, Any]:
@@ -199,12 +188,6 @@ def send_candidate_for_approval(
 ) -> Candidate:
     review = get_approver_review(candidate)
     current_status = str(review.get("status") or "").upper()
-
-    if candidate.current_stage not in APPROVER_ELIGIBLE_STAGES and current_status not in APPROVER_VISIBLE_STATUSES:
-        raise HTTPException(
-            status_code=400,
-            detail="Candidate can be sent for approval starting from the CSS stage onwards.",
-        )
 
     if current_status == "APPROVED":
         raise HTTPException(

@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { usePrint } from '../../hooks/usePrint';
 import { Button, Modal } from '../ui';
-import { CheckCircle2, Loader2, Pencil, Printer, RefreshCw, Link } from 'lucide-react';
+import { CheckCircle2, Loader2, Pencil, Printer, RefreshCw, Link, Download } from 'lucide-react';
 import type { Candidate } from '../../types';
 import { toast } from 'sonner';
 import {
+  downloadAndSaveCandidatePdf,
   updateCandidateRawData,
   sendPreForm,
   markPreFormSentManually,
@@ -33,6 +34,7 @@ export function PreFormStatus({ candidate, onUpdate, isReadOnly = false }: PreFo
 
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showResendModal, setShowResendModal] = useState(false);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
@@ -104,7 +106,7 @@ export function PreFormStatus({ candidate, onUpdate, isReadOnly = false }: PreFo
                 <p className="text-sm text-text-secondary">Filled by the candidate</p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Button
                 variant="secondary"
                 size="sm"
@@ -113,6 +115,26 @@ export function PreFormStatus({ candidate, onUpdate, isReadOnly = false }: PreFo
               >
                 <Printer className="w-4 h-4 mr-1.5" />
                 Print
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                isLoading={isDownloadingPdf}
+                onClick={async () => {
+                  setIsDownloadingPdf(true);
+                  try {
+                    await downloadAndSaveCandidatePdf(candidate, 'application');
+                  } catch (err: unknown) {
+                    toast.error(extractError(err, 'Failed to download Application Form'));
+                  } finally {
+                    setIsDownloadingPdf(false);
+                  }
+                }}
+                className="h-8.5 bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 font-semibold shadow-2xs"
+              >
+                <Download className="w-4 h-4 mr-1.5" />
+                Download Application
               </Button>
               {!isReadOnly && (
                 <Button

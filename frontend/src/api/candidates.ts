@@ -615,6 +615,46 @@ export const downloadCandidatePhoto = async (candidateId: string): Promise<Blob>
   return response.data as Blob;
 };
 
+export const downloadCandidateCssPdf = async (candidateId: string): Promise<Blob> => {
+  const response = await request('GET', `/pdf/candidates/${candidateId}/css`, undefined, {
+    responseType: 'blob',
+  });
+  return response.data as Blob;
+};
+
+export const downloadCandidateApplicationPdf = async (candidateId: string): Promise<Blob> => {
+  const response = await request('GET', `/pdf/candidates/${candidateId}/application`, undefined, {
+    responseType: 'blob',
+  });
+  return response.data as Blob;
+};
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadAndSaveCandidatePdf(
+  candidate: { id: string; candidate_id?: string | null; full_name?: string | null },
+  doc: 'css' | 'application',
+): Promise<void> {
+  const blob =
+    doc === 'css'
+      ? await downloadCandidateCssPdf(candidate.id)
+      : await downloadCandidateApplicationPdf(candidate.id);
+  const safeName = `${candidate.candidate_id ? `${candidate.candidate_id}_` : ''}${candidate.full_name || 'Candidate'}`
+    .replace(/[^A-Za-z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Candidate';
+  const suffix = doc === 'css' ? 'CSS' : 'Application_Form';
+  triggerBlobDownload(blob, `${safeName}_${suffix}.pdf`);
+}
+
 export const uploadCandidateResume = async (candidateId: string, file: File): Promise<ResumeDocument> => {
   const formData = new FormData();
   formData.append('file', file);

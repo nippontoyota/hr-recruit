@@ -1,14 +1,26 @@
 import os
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
 
+from app.core.access import assert_candidate_access, can_view_salary
+from app.core.database import get_db
 from app.core.deps import require_roles
 from app.core.branding import brand_is_river, normalize_brand, RIVER
+from app.models.candidate import Candidate
 from app.models.enums import UserRole
+from app.models.evaluation import Evaluation
 from app.models.user import User
+from app.services.candidate_docs_pdf import (
+    generate_application_pdf,
+    generate_css_pdf,
+    safe_pdf_filename,
+)
 
 router = APIRouter()
 
@@ -252,4 +264,65 @@ async def generate_offer_letter(
         content=bytes(pdf_bytes),
         media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="OfferLetter.pdf"'},
+    )
+
+
+def _load_candidate_with_evals(
+    db: Session, candidate_id: UUID, user: User
+) -> tuple[Candidate, list[Evaluation]]:
+    row = db.scalar(
+        select(Candidate)
+        .options(joinedload(Candidate.profile))
+        .where(Candidate.id == candidate_id)
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Not found.")
+    assert_candidate_access(user, row, db)
+    evals = list(
+        db.scalars(
+            select(Evaluation)
+            .where(Evaluation.candidate_id == candidate_id)
+            .order_by(Evaluation.created_at.asc())
+        ).all()
+    )
+    return row, evals
+
+
+@router.get("/candidates/{candidate_id}/css")
+def download_candidate_css_pdf(
+    candidate_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.APPROVER)),
+):
+    """Download a clean A4 Candidate Summary Sheet PDF."""
+    row, evals = _load_candidate_with_evals(db, candidate_id, user)
+    pdf_bytes = generate_css_pdf(
+        row,
+        evals,
+        include_salary_sheet=can_view_salary(user),
+    )
+    filename = safe_pdf_filename(row.full_name, row.candidate_id, "CSS")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/candidates/{candidate_id}/application")
+def download_candidate_application_pdf(
+    candidate_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.HO_HR, UserRole.LOCAL_HR, UserRole.APPROVER)
+    ),
+):
+    """Download a clean A4 Interview Application Form PDF."""
+    row, evals = _load_candidate_with_evals(db, candidate_id, user)
+    pdf_bytes = generate_application_pdf(row, evals)
+    filename = safe_pdf_filename(row.full_name, row.candidate_id, "Application_Form")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

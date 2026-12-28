@@ -19,14 +19,6 @@ interface ApproverStatusCardProps {
   isReadOnly?: boolean;
 }
 
-const APPROVAL_ELIGIBLE_STAGES = new Set([
-  'CSS',
-  'SALARY_DETAILS',
-  'FINAL_APPROVAL',
-  'OFFER_RESPONSE',
-  'HIRED',
-]);
-
 export function ApproverStatusCard({ candidate, onUpdate, isReadOnly = false }: ApproverStatusCardProps) {
   const [sending, setSending] = useState(false);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
@@ -34,9 +26,7 @@ export function ApproverStatusCard({ candidate, onUpdate, isReadOnly = false }: 
   const status = candidate.approver_status ?? null;
   const reviewMeta = (candidate.profile?.raw_data?.approver_review ?? {}) as Record<string, unknown>;
   const notifyFailed = reviewMeta.notifyEmailStatus === 'FAILED';
-  const eligible = APPROVAL_ELIGIBLE_STAGES.has(candidate.current_stage) || status !== null;
 
-  if (!eligible) return null;
   if (isReadOnly && !status) return null;
 
   const handleSend = async () => {

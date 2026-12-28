@@ -1,12 +1,18 @@
 import { useState, useRef } from 'react';
-import { Printer, Pencil, UserCheck } from 'lucide-react';
+import { Printer, Pencil, UserCheck, Download } from 'lucide-react';
 import { usePrint } from '../../hooks/usePrint';
 import { Button, Modal } from '../ui';
 import type { Candidate, Evaluation } from '../../types';
 import { HoReviewPacket } from './HoReviewPacket';
 import { EditableCandidateSummarySheet } from './EditableCandidateSummarySheet';
 import { EditableApplicationFormDocument } from './EditableApplicationFormDocument';
-import { updateCandidateRawData, updateCandidateStage, uploadCandidatePhoto, uploadCandidateResume } from '../../api/candidates';
+import {
+  downloadAndSaveCandidatePdf,
+  updateCandidateRawData,
+  updateCandidateStage,
+  uploadCandidatePhoto,
+  uploadCandidateResume,
+} from '../../api/candidates';
 import { useAuth } from '../../auth';
 import { extractError } from '../../lib/utils';
 import { toast } from 'sonner';
@@ -26,6 +32,7 @@ export function CSSStageWidget({ candidate, evaluations, onUpdate, isReadOnly = 
   const [isSavingApp, setIsSavingApp] = useState(false);
   const [showJoinedModal, setShowJoinedModal] = useState(false);
   const [isMarkingJoined, setIsMarkingJoined] = useState(false);
+  const [downloadingDoc, setDownloadingDoc] = useState<'css' | 'app' | null>(null);
 
   const canMarkJoined =
     user?.role === 'HO_HR' &&
@@ -108,17 +115,50 @@ export function CSSStageWidget({ candidate, evaluations, onUpdate, isReadOnly = 
     }
   };
 
+  const handleDownloadDoc = async (doc: 'css' | 'application') => {
+    setDownloadingDoc(doc === 'css' ? 'css' : 'app');
+    try {
+      await downloadAndSaveCandidatePdf(candidate, doc);
+    } catch (err: unknown) {
+      toast.error(extractError(err, `Failed to download ${doc === 'css' ? 'CSS' : 'Application Form'}`));
+    } finally {
+      setDownloadingDoc(null);
+    }
+  };
+
   return (
     <div className="space-y-6 mt-2">
       {/* Top Action Bar */}
       {!isEditing && !isEditingApp && (
         <div className="flex flex-wrap justify-center items-center gap-3 mb-4 no-print">
-          <Button 
-            variant="outline" 
-            onClick={() => handlePrint()} 
+          <Button
+            variant="secondary"
+            onClick={() => handlePrint()}
             className="flex items-center gap-2 px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-sm rounded-sm shadow-xs transition-all duration-200"
           >
             <Printer className="w-4 h-4" /> Print Dossier
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void handleDownloadDoc('css')}
+            isLoading={downloadingDoc === 'css'}
+            disabled={downloadingDoc !== null}
+            className="flex items-center gap-2 px-4 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm rounded-sm shadow-xs transition-all duration-200"
+          >
+            <Download className="w-4 h-4" /> Download CSS
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void handleDownloadDoc('application')}
+            isLoading={downloadingDoc === 'app'}
+            disabled={downloadingDoc !== null}
+            className="flex items-center gap-2 px-4 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm rounded-sm shadow-xs transition-all duration-200"
+          >
+            <Download className="w-4 h-4" /> Download Application
           </Button>
 
           {!isReadOnly && (

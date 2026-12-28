@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Printer, Pencil, CheckCircle2, Circle, ShieldAlert } from 'lucide-react';
+import { Send, Printer, Pencil, CheckCircle2, Circle, ShieldAlert, Download } from 'lucide-react';
 import { usePrint } from '../../hooks/usePrint';
 import { toast } from 'sonner';
 import { Button, Modal } from '../ui';
 import {
+  downloadAndSaveCandidatePdf,
   updateCandidateStage,
   updateCandidateRawData,
   uploadCandidatePhoto,
@@ -157,6 +158,7 @@ export function ApplicationStageWidget({ candidate, evaluations, onUpdate, navig
   const [evals, setEvals] = useState<Evaluation[]>(evaluations);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   useEffect(() => {
     setEvals(evaluations);
@@ -213,6 +215,17 @@ export function ApplicationStageWidget({ candidate, evaluations, onUpdate, navig
 
   const canSendToHO = !['REJECTED', 'HIRED', 'ON_HOLD'].includes(candidate.current_stage);
 
+  const handleDownloadApplication = async () => {
+    setIsDownloadingPdf(true);
+    try {
+      await downloadAndSaveCandidatePdf(candidate, 'application');
+    } catch (err: unknown) {
+      toast.error(extractError(err, 'Failed to download Application Form'));
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
   return (
     <div className="space-y-8 mt-2">
 
@@ -223,13 +236,23 @@ export function ApplicationStageWidget({ candidate, evaluations, onUpdate, navig
       {/* Top Action Bar */}
       {!isEditing && (
         <div className="flex flex-col items-center gap-2 mb-8">
-          <div className="flex justify-center items-center gap-4">
+          <div className="flex flex-wrap justify-center items-center gap-4">
             <Button
               variant="secondary"
               onClick={() => handlePrint()}
               className="flex items-center gap-2 px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-sm rounded-sm shadow-sm transition-all duration-200"
             >
               <Printer className="w-4 h-4" /> Print Application
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void handleDownloadApplication()}
+              isLoading={isDownloadingPdf}
+              className="flex items-center gap-2 px-4 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm rounded-sm shadow-sm transition-all duration-200"
+            >
+              <Download className="w-4 h-4" /> Download Application
             </Button>
 
             {!isReadOnly && (

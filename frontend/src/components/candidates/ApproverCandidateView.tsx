@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock, Printer, Save, MessageSquareText } from 'lucide-react';
+import { CheckCircle2, Clock, Printer, Save, MessageSquareText, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Candidate, Evaluation } from '../../types';
-import { submitApproverDecision } from '../../api/candidates';
+import {
+  downloadAndSaveCandidatePdf,
+  submitApproverDecision,
+} from '../../api/candidates';
 import { usePrint } from '../../hooks/usePrint';
 import { Button } from '../ui';
 import { HoReviewPacket } from './HoReviewPacket';
@@ -18,6 +21,7 @@ interface ApproverCandidateViewProps {
 export function ApproverCandidateView({ candidate, evaluations, onUpdate }: ApproverCandidateViewProps) {
   const [notes, setNotes] = useState(candidate.approver_notes ?? '');
   const [submitting, setSubmitting] = useState<'APPROVE' | 'SAVE_NOTES' | null>(null);
+  const [downloadingDoc, setDownloadingDoc] = useState<'css' | 'app' | null>(null);
   const lastSyncedCandidateId = useRef(candidate.id);
   const lastSyncedNotes = useRef(candidate.approver_notes ?? '');
 
@@ -102,16 +106,62 @@ export function ApproverCandidateView({ candidate, evaluations, onUpdate }: Appr
             </p>
           </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => handlePrint()}
-            className="gap-1.5 bg-white shrink-0"
-          >
-            <Printer className="w-4 h-4" />
-            Print Dossier
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={downloadingDoc !== null}
+              isLoading={downloadingDoc === 'css'}
+              onClick={async () => {
+                setDownloadingDoc('css');
+                try {
+                  await downloadAndSaveCandidatePdf(candidate, 'css');
+                } catch (err: unknown) {
+                  toast.error(extractError(err, 'Failed to download CSS'));
+                } finally {
+                  setDownloadingDoc(null);
+                }
+              }}
+              className="gap-1.5 bg-white shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              Download CSS
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={downloadingDoc !== null}
+              isLoading={downloadingDoc === 'app'}
+              onClick={async () => {
+                setDownloadingDoc('app');
+                try {
+                  await downloadAndSaveCandidatePdf(candidate, 'application');
+                } catch (err: unknown) {
+                  toast.error(extractError(err, 'Failed to download Application Form'));
+                } finally {
+                  setDownloadingDoc(null);
+                }
+              }}
+              className="gap-1.5 bg-white shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              Download Application
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => handlePrint()}
+              className="gap-1.5 bg-white shrink-0"
+            >
+              <Printer className="w-4 h-4" />
+              Print Dossier
+            </Button>
+          </div>
         </div>
 
         <div className="space-y-3">

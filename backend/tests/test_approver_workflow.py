@@ -155,15 +155,21 @@ def test_merge_raw_data_preserves_approver_review():
     assert merged["approver_review"] == {"status": "APPROVED", "interview_notes": "Good"}
 
 
-def test_send_for_approval_from_css_or_salary_and_not_before_css():
+def test_send_for_approval_works_from_any_ho_stage_including_before_css():
     ho_hr = _user(UserRole.HO_HR, "recruitment@nippontoyota.com", "Head Office HR")
-    too_early = _candidate(PipelineStage.HO_HR_INTERVIEW)
-    db = _FakeSession(too_early)
+    early_ho = _candidate(PipelineStage.SENT_TO_HO)
+    early_ho.branch_location = "Kalamassery"
+    db = _FakeSession(early_ho)
     app.dependency_overrides[get_current_active_user] = lambda: ho_hr
     app.dependency_overrides[get_db] = lambda: db
     try:
-        res = client.post(f"/api/v1/candidates/{too_early.id}/send-for-approval")
-        assert res.status_code == 400
+        with patch("app.services.approval_service.send_email") as mock_email:
+            res = client.post(f"/api/v1/candidates/{early_ho.id}/send-for-approval")
+            assert res.status_code == 200
+            data = res.json()
+            assert data["approver_status"] == "PENDING"
+            assert data["current_stage"] == "SENT_TO_HO"
+            mock_email.assert_called_once()
     finally:
         app.dependency_overrides.clear()
 
