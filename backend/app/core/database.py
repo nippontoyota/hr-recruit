@@ -9,7 +9,7 @@ from app.core.config import settings
 
 is_serverless = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
 
-connect_args: dict = {"connect_timeout": 5}
+connect_args: dict = {"connect_timeout": 10 if is_serverless else 5}
 if "supabase" in settings.database_url.lower() or "postgres" in settings.database_url.lower():
     connect_args["options"] = f"-c search_path={settings.db_schema},public"
 if "supabase" in settings.database_url.lower():

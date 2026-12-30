@@ -1,4 +1,5 @@
 const COMPRESS_THRESHOLD_BYTES = 1 * 1024 * 1024;
+const SECONDARY_TARGET_BYTES = 2 * 1024 * 1024;
 const MAX_DIMENSION_PX = 1600;
 const JPEG_QUALITY = 0.84;
 const COMPRESSION_TIMEOUT_MS = 5000;
@@ -11,9 +12,51 @@ function jpegFilename(originalName: string): string {
   return `${stem}.jpg`;
 }
 
+function renderCompressedJpeg(
+  img: HTMLImageElement,
+  originalFile: File,
+  maxDimension: number,
+  quality: number,
+): Promise<File | null> {
+  const width = img.naturalWidth || img.width;
+  const height = img.naturalHeight || img.height;
+  if (!width || !height) return Promise.resolve(null);
+
+  const scale = Math.min(1, maxDimension / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.resolve(null);
+
+  // Fill white background so transparent PNGs compress cleanly as JPEG.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  return new Promise<File | null>((resolve) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob || blob.size === 0 || blob.size >= originalFile.size) {
+          resolve(null);
+          return;
+        }
+        resolve(
+          new File([blob], jpegFilename(originalFile.name), {
+            type: 'image/jpeg',
+            lastModified: originalFile.lastModified || Date.now(),
+          }),
+        );
+      },
+      'image/jpeg',
+      quality,
+    );
+  });
+}
+
 /**
  * Downscales large candidate photos client-side before upload so mobile 5G
- * uploads complete quickly and stay under Vercel's ~4.5 MB proxy fallback cap.
+ * uploads complete quickly and stay safely under Vercel's proxy fallback cap.
  * Always falls back to the original File if the browser cannot process it.
  */
 export async function preparePhotoForUpload(file: File): Promise<File> {
@@ -40,47 +83,21 @@ export async function preparePhotoForUpload(file: File): Promise<File> {
 
     const timer = window.setTimeout(() => finish(file), COMPRESSION_TIMEOUT_MS);
 
-    img.onload = () => {
+    img.onload = async () => {
       try {
-        const width = img.naturalWidth || img.width;
-        const height = img.naturalHeight || img.height;
-        if (!width || !height) {
+        const firstPass = await renderCompressedJpeg(img, file, MAX_DIMENSION_PX, JPEG_QUALITY);
+        if (!firstPass) {
           finish(file);
           return;
         }
-        const scale = Math.min(1, MAX_DIMENSION_PX / Math.max(width, height));
-        const targetWidth = Math.max(1, Math.round(width * scale));
-        const targetHeight = Math.max(1, Math.round(height * scale));
-
-        const canvas = document.createElement('canvas');
-        canvas.width = targetWidth;
-        canvas.height = targetHeight;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          finish(file);
-          return;
+        if (firstPass.size > SECONDARY_TARGET_BYTES) {
+          const secondPass = await renderCompressedJpeg(img, file, 1200, 0.72);
+          if (secondPass && secondPass.size < firstPass.size) {
+            finish(secondPass);
+            return;
+          }
         }
-
-        // Fill white background so transparent PNGs compress cleanly as JPEG.
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, targetWidth, targetHeight);
-        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
-
-        canvas.toBlob(
-          (blob) => {
-            if (!blob || blob.size === 0 || blob.size >= file.size) {
-              finish(file);
-              return;
-            }
-            const compressed = new File([blob], jpegFilename(file.name), {
-              type: 'image/jpeg',
-              lastModified: file.lastModified || Date.now(),
-            });
-            finish(compressed);
-          },
-          'image/jpeg',
-          JPEG_QUALITY,
-        );
+        finish(firstPass);
       } catch {
         finish(file);
       }

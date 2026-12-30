@@ -17,8 +17,28 @@ _signed_url_cache: dict[str, tuple[str, float]] = {}
 def _get_client() -> httpx.Client:
     global _client
     if _client is None:
-        _client = httpx.Client(timeout=8.0)
+        _client = httpx.Client(timeout=12.0)
     return _client
+
+
+def _request_with_retry(method: str, url: str, **kwargs) -> httpx.Response:
+    """Execute a Storage HTTP call with 1 fast retry on transient network drops."""
+    last_exc: httpx.HTTPError | None = None
+    for attempt in range(2):
+        try:
+            response = _get_client().request(method, url, **kwargs)
+            if response.status_code >= 500 and attempt == 0:
+                time.sleep(0.25)
+                continue
+            return response
+        except httpx.TransportError as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(0.25)
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
 
 
 def _require_storage_config() -> tuple[str, str, str]:
@@ -61,7 +81,7 @@ def upload_object(path: str, data: bytes, content_type: str, *, upsert: bool = T
     if upsert:
         headers["x-upsert"] = "true"
     try:
-        response = _get_client().post(url, content=data, headers=headers)
+        response = _request_with_retry("POST", url, content=data, headers=headers)
     except httpx.HTTPError as exc:
         raise _storage_failure("upload") from exc
     if response.status_code >= 400:
@@ -73,7 +93,7 @@ def create_signed_upload_url(path: str) -> dict[str, str]:
     base, key, bucket = _require_storage_config()
     url = f"{base}/storage/v1/object/upload/sign/{bucket}/{path}"
     try:
-        response = _get_client().post(url, json={}, headers=_headers(key))
+        response = _request_with_retry("POST", url, json={}, headers=_headers(key))
     except httpx.HTTPError as exc:
         raise _storage_failure("sign upload") from exc
     if response.status_code >= 400:
@@ -102,7 +122,7 @@ def object_exists(path: str) -> bool:
     base, key, bucket = _require_storage_config()
     url = f"{base}/storage/v1/object/{bucket}/{path}"
     try:
-        response = _get_client().head(url, headers=_headers(key))
+        response = _request_with_retry("HEAD", url, headers=_headers(key))
     except httpx.HTTPError as exc:
         raise _storage_failure("verify upload") from exc
     if response.status_code == 404:
@@ -219,7 +239,7 @@ def download_object(path: str) -> tuple[bytes, str | None]:
     base, key, bucket = _require_storage_config()
     url = f"{base}/storage/v1/object/{bucket}/{path}"
     try:
-        response = _get_client().get(url, headers=_headers(key))
+        response = _request_with_retry("GET", url, headers=_headers(key))
     except httpx.HTTPError as exc:
         raise _storage_failure("download") from exc
     if response.status_code >= 400:

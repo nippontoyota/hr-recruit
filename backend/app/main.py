@@ -1,8 +1,11 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.api.v1.router import api_router
 from app.api.v1.auth import warm_login_cache
 from app.core.config import settings
@@ -30,6 +33,41 @@ async def lifespan(_app: FastAPI):
     engine.dispose()
 
 
+logger = logging.getLogger(__name__)
+
+
+class ExceptionShieldMiddleware:
+    """Catch unhandled exceptions *inside* CORSMiddleware so browsers still receive CORS headers on 500s."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def tracked_send(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        except Exception as exc:
+            logger.exception("Unhandled exception on %s %s: %s", scope.get("method"), scope.get("path"), exc)
+            if response_started:
+                raise
+            response = JSONResponse(
+                status_code=500,
+                content={"detail": "A temporary server error occurred. Please try again."},
+            )
+            await response(scope, receive, send)
+
+
 app = FastAPI(
     title="Nippon Toyota Recruitment Portal",
     docs_url=None if settings.is_production else "/docs",
@@ -45,6 +83,7 @@ app.add_middleware(
     limit=settings.rate_limit_per_minute,
     window_seconds=60,
 )
+app.add_middleware(ExceptionShieldMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,

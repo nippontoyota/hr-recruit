@@ -142,7 +142,7 @@ function normalizeFetchAbort(err: unknown, meta?: { url?: string; endpoint?: str
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     const detail = isOffline
       ? 'You appear to be offline. Please check your internet connection.'
-      : 'Network Error: The server is unreachable. Please check your internet connection or disable any strict ad blockers.';
+      : 'Connection to the server was interrupted. Please tap Submit again or open this link in Chrome/Safari.';
     throw new FetchError(0, { detail }, { ...meta, isNetworkError: true });
   }
   throw err;
@@ -157,8 +157,42 @@ type RequestConfig = {
   signal?: AbortSignal;
   responseType?: 'json' | 'blob';
   timeoutMs?: number;
+  retryOnNetworkError?: boolean;
   _isRetry?: boolean;
 };
+
+function isPublicEndpoint(endpoint: string): boolean {
+  return (
+    endpoint.startsWith('/candidates/public') ||
+    endpoint.startsWith('/candidates/portal/') ||
+    endpoint.startsWith('/evaluations/public/') ||
+    (endpoint.startsWith('/auth/users/') && endpoint.endsWith('/public'))
+  );
+}
+
+function isTransientConnectionFailure(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  if (!(err instanceof FetchError)) return false;
+  return Boolean(err.isNetworkError || err.status === 502 || err.status === 503 || err.status === 504);
+}
+
+function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 export async function request(method: string, endpoint: string, body?: any, config?: RequestConfig) {
   if (method !== 'GET') {
@@ -178,7 +212,7 @@ export async function request(method: string, endpoint: string, body?: any, conf
     if (existing) return existing;
   }
 
-  const pending = executeRequest(method, endpoint, body, config)
+  const pending = executeRequestWithRetry(method, endpoint, body, config)
     .then((response) => {
       if (coalesceKey) {
         getResponseCache.set(coalesceKey, {
@@ -195,12 +229,30 @@ export async function request(method: string, endpoint: string, body?: any, conf
   return pending;
 }
 
+async function executeRequestWithRetry(method: string, endpoint: string, body?: any, config?: RequestConfig) {
+  const maxRetries = (config?.retryOnNetworkError ?? isPublicEndpoint(endpoint)) ? 2 : 0;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await executeRequest(method, endpoint, body, config);
+    } catch (err) {
+      if (attempt >= maxRetries || !isTransientConnectionFailure(err) || config?.signal?.aborted) {
+        throw err;
+      }
+      await waitMs(700 * (attempt + 1), config?.signal);
+    }
+  }
+}
+
 async function executeRequest(method: string, endpoint: string, body?: any, config?: RequestConfig) {
   const url = `${baseURL}${endpoint}`;
-  const headers: Record<string, string> = getAuthHeaders({
+  const publicEndpoint = isPublicEndpoint(endpoint);
+  const baseHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(config?.headers || {}),
-  });
+  };
+  const headers: Record<string, string> = publicEndpoint
+    ? baseHeaders
+    : getAuthHeaders(baseHeaders);
 
 
   let fetchBody: any = body;
@@ -225,7 +277,7 @@ async function executeRequest(method: string, endpoint: string, body?: any, conf
       method,
       headers,
       body: fetchBody,
-      credentials: 'include',
+      credentials: publicEndpoint ? 'omit' : 'include',
       signal: controller.signal,
     });
   } catch (err) {

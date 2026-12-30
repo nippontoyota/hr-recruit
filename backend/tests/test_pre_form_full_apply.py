@@ -247,3 +247,49 @@ def test_public_apply_full_rejects_text_without_both_files():
         assert row.pre_form_status == FormStatus.SENT
     finally:
         app.dependency_overrides.clear()
+
+
+def test_unhandled_500_on_public_route_retains_cors_headers():
+    db = MagicMock()
+    db.scalar.side_effect = RuntimeError("transient db pool drop")
+    app.dependency_overrides[get_db] = lambda: db
+    safe_client = TestClient(app, raise_server_exceptions=False)
+    try:
+        response = safe_client.get(
+            "/api/v1/candidates/public-full-status/live-token",
+            headers={"Origin": "https://hr-recruit-pi.vercel.app"},
+        )
+        assert response.status_code == 500
+        assert response.headers.get("access-control-allow-origin") == "https://hr-recruit-pi.vercel.app"
+        assert "temporary server error" in response.json()["detail"].lower()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_public_apply_full_returns_422_with_cors_on_validation_error():
+    payload = _valid_pre_form()
+    payload["expectedJoiningDate"] = "2020-01-01"
+    response = client.post(
+        "/api/v1/candidates/public-apply-full/live-token",
+        json=payload,
+        headers={"Origin": "https://hr-recruit-pi.vercel.app"},
+    )
+    assert response.status_code == 422
+    assert response.headers.get("access-control-allow-origin") == "https://hr-recruit-pi.vercel.app"
+
+
+def test_storage_request_retries_once_on_transient_transport_error():
+    import httpx
+    from app.services import storage
+
+    ok_response = httpx.Response(200, json={"url": "/object/upload/sign/candidate-documents/test?token=abc"})
+    with patch.object(storage, "_get_client") as mock_get_client:
+        mock_client = MagicMock()
+        mock_client.request.side_effect = [
+            httpx.ConnectError("transient ssl reset"),
+            ok_response,
+        ]
+        mock_get_client.return_value = mock_client
+        res = storage._request_with_retry("POST", "https://example.supabase.co/storage/v1/test")
+        assert res.status_code == 200
+        assert mock_client.request.call_count == 2

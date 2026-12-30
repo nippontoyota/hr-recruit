@@ -321,10 +321,36 @@ export const publicApplyFullCandidate = async (
   if (uploadFiles.length > 0) {
     await uploadPublicCandidateFiles(token, uploadFiles);
   }
-  const response = await request('POST', `/candidates/public-apply-full/${token}`, data, {
-    timeoutMs: 120_000,
-  });
-  return response.data;
+  try {
+    const response = await request('POST', `/candidates/public-apply-full/${token}`, data, {
+      timeoutMs: 120_000,
+      retryOnNetworkError: true,
+    });
+    return response.data;
+  } catch (err: unknown) {
+    // If an earlier attempt committed right as the mobile connection dropped,
+    // the automatic retry sees HTTP 400 ("This form is not open for submission.").
+    if (err && typeof err === 'object' && 'status' in err && (err as { status?: number }).status === 400) {
+      try {
+        const latest = await publicGetFullStatus(token);
+        if (latest.pre_form_status === 'SUBMITTED') {
+          return {
+            full_name: latest.full_name,
+            phone: String(data?.mobileNumber || data?.contactNumber || ''),
+            email: data?.emailId || undefined,
+            source: String(data?.sourceOfOpening || 'Unknown'),
+            position_applied_for: latest.position_applied_for || String(data?.positionAppliedFor || ''),
+            experience: data?.previousExperience ? 'Experienced' : 'Fresher',
+            brand: latest.brand,
+            token,
+          };
+        }
+      } catch {
+        // Ignore follow-up status check error and rethrow the original failure.
+      }
+    }
+    throw err;
+  }
 };
 
 export const updateCandidateStage = async (
@@ -684,12 +710,14 @@ type PublicUploadManifest = {
   signed_url: string;
 };
 
-const MAX_PROXY_FALLBACK_BYTES = 4 * 1024 * 1024;
+const MAX_PROXY_FALLBACK_BYTES = Math.floor(3.2 * 1024 * 1024);
+const DIRECT_PUT_TIMEOUT_MS = 25_000;
 
 function isDirectUploadNetworkError(error: unknown): boolean {
   if (error instanceof TypeError) return true;
+  if (error instanceof DOMException && error.name === 'AbortError') return true;
   if (error instanceof Error) {
-    return /failed to fetch|load failed|networkerror|network request failed/i.test(error.message);
+    return /failed to fetch|load failed|networkerror|network request failed|abort/i.test(error.message);
   }
   return false;
 }
@@ -705,7 +733,59 @@ async function uploadPublicFileViaProxy(
     kind === 'photo'
       ? `/candidates/public-photo/${token}`
       : `/candidates/public-resume/${token}`;
-  await request('POST', endpoint, formData, { timeoutMs: 60_000 });
+  await request('POST', endpoint, formData, { timeoutMs: 60_000, retryOnNetworkError: true });
+}
+
+async function uploadSinglePublicFile(
+  token: string,
+  manifest: PublicUploadManifest,
+  file: File,
+): Promise<{ manifest: PublicUploadManifest; viaProxy: boolean }> {
+  let lastError: unknown;
+  let shouldTryProxy = false;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), DIRECT_PUT_TIMEOUT_MS);
+    try {
+      const uploadResponse = await fetch(manifest.signed_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': manifest.content_type },
+        body: file,
+        signal: controller.signal,
+      });
+      if (!uploadResponse.ok) {
+        if (uploadResponse.status >= 500) {
+          shouldTryProxy = true;
+        }
+        throw new Error(`Storage upload failed (${uploadResponse.status}).`);
+      }
+      return { manifest, viaProxy: false };
+    } catch (error: unknown) {
+      if (isDirectUploadNetworkError(error)) {
+        shouldTryProxy = true;
+        lastError = new Error(
+          `Network Error: We couldn't upload your ${manifest.kind}. This is usually caused by an Ad Blocker, a VPN, a restricted network, or a server configuration issue. Please turn off Ad Blockers and VPNs, or try a different browser.`,
+        );
+      } else {
+        lastError = error;
+      }
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  if (shouldTryProxy) {
+    if (file.size <= MAX_PROXY_FALLBACK_BYTES) {
+      await uploadPublicFileViaProxy(token, manifest.kind, file);
+      return { manifest, viaProxy: true };
+    }
+    throw new Error(
+      `Your ${manifest.kind} could not be uploaded directly and exceeds the 3.2 MB fallback limit. Please upload a smaller file (under 3 MB) or switch networks.`,
+    );
+  }
+
+  throw lastError;
 }
 
 async function uploadPublicCandidateFiles(
@@ -726,57 +806,20 @@ async function uploadPublicCandidateFiles(
       content_type: file.type || 'application/octet-stream',
       file_size: file.size,
     })),
-  }, { timeoutMs: 30_000 });
+  }, { timeoutMs: 45_000, retryOnNetworkError: true });
   const manifests = signed.data.files as PublicUploadManifest[];
   const byKind = new Map(preparedFiles.map((entry) => [entry.kind, entry.file]));
   if (manifests.length !== preparedFiles.length || manifests.some((manifest) => !byKind.has(manifest.kind))) {
     throw new Error('The upload manifest was incomplete. Please retry.');
   }
 
-  const outcomes = await Promise.all(manifests.map(async (manifest) => {
+  // Upload sequentially so weak mobile connections do not split uplink bandwidth.
+  const outcomes: Array<{ manifest: PublicUploadManifest; viaProxy: boolean }> = [];
+  for (const manifest of manifests) {
     const file = byKind.get(manifest.kind);
     if (!file) throw new Error(`Missing ${manifest.kind} file.`);
-    let lastError: unknown;
-    let shouldTryProxy = false;
-
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const uploadResponse = await fetch(manifest.signed_url, {
-          method: 'PUT',
-          headers: { 'Content-Type': manifest.content_type },
-          body: file,
-        });
-        if (!uploadResponse.ok) {
-          if (uploadResponse.status >= 500) {
-            shouldTryProxy = true;
-          }
-          throw new Error(`Storage upload failed (${uploadResponse.status}).`);
-        }
-        return { manifest, viaProxy: false };
-      } catch (error: unknown) {
-        if (isDirectUploadNetworkError(error)) {
-          shouldTryProxy = true;
-          lastError = new Error(
-            `Network Error: We couldn't upload your ${manifest.kind}. This is usually caused by an Ad Blocker, a VPN, a restricted network, or a server configuration issue. Please turn off Ad Blockers and VPNs, or try a different browser.`,
-          );
-        } else {
-          lastError = error;
-        }
-      }
-    }
-
-    if (shouldTryProxy) {
-      if (file.size <= MAX_PROXY_FALLBACK_BYTES) {
-        await uploadPublicFileViaProxy(token, manifest.kind, file);
-        return { manifest, viaProxy: true };
-      }
-      throw new Error(
-        `Your ${manifest.kind} could not be uploaded directly and exceeds the 4 MB fallback limit. Please upload a smaller file (under 4 MB) or switch networks.`,
-      );
-    }
-
-    throw lastError;
-  }));
+    outcomes.push(await uploadSinglePublicFile(token, manifest, file));
+  }
 
   const directManifests = outcomes.filter((item) => !item.viaProxy).map((item) => item.manifest);
   if (directManifests.length > 0) {
@@ -788,7 +831,7 @@ async function uploadPublicCandidateFiles(
         content_type: manifest.content_type,
         file_size: byKind.get(manifest.kind)?.size || 0,
       })),
-    }, { timeoutMs: 30_000 });
+    }, { timeoutMs: 45_000, retryOnNetworkError: true });
   }
   return manifests;
 }

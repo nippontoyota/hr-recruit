@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Request
-from pydantic import BaseModel, Field
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -404,7 +405,10 @@ async def public_apply_full(
             raw_payload = json.loads(data_val)
         except Exception:
             raise HTTPException(status_code=422, detail="Invalid JSON in application data.")
-        body = PreFormApplicationData.model_validate(raw_payload)
+        try:
+            body = PreFormApplicationData.model_validate(raw_payload)
+        except ValidationError as exc:
+            raise RequestValidationError(exc.errors()) from exc
         
         resume_val = form.get("resume")
         if isinstance(resume_val, StarletteUploadFile) and resume_val.filename:
@@ -415,7 +419,10 @@ async def public_apply_full(
             photo_file = photo_val
     else:
         raw_payload = await request.json()
-        body = PreFormApplicationData.model_validate(raw_payload)
+        try:
+            body = PreFormApplicationData.model_validate(raw_payload)
+        except ValidationError as exc:
+            raise RequestValidationError(exc.errors()) from exc
 
     application_data = body.model_dump()
     row = candidate_by_public_token(db, token, PURPOSE_PRE_FORM)

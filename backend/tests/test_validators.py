@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import pytest
 
 from app.schemas.candidate import CandidateCreate, PreFormApplicationData, StageChange
@@ -109,7 +110,7 @@ def _valid_pre_form() -> dict:
         "expectedSalary": "25000",
         "sourceOfOpening": "Walk-in",
         "preferredRegion": "Kochi",
-        "expectedJoiningDate": "2026-12-01",
+        "expectedJoiningDate": (date.today() + timedelta(days=14)).isoformat(),
         "hasReference": True,
         "refRole": "Professor",
         "refName": "Anil Nair",
